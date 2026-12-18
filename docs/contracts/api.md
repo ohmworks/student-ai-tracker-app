@@ -12,6 +12,7 @@ Runtime request authority: src/contracts/schemas.ts. Reject unknown fields, incl
 | GET /account/export | Verified session | Versioned JSON attachment | Implemented |
 | POST /account/deletion | Empty JSON object | sent=true | Implemented |
 | DELETE /account/deletion | deletionCode | deleted=true | Implemented |
+| POST /account/reset | resetConfirmation (`{"confirmation":"RESET"}`) | reset=true, removed per-table counts; revokes Classroom grant; keeps sign-in and profile | Implemented (needs migration 010) |
 | GET /courses | listQuery, semester_id | Course[] | Planned |
 | POST /courses | courseCreate | Course | Planned |
 | GET /timetable-rules | listQuery, course_id | TimetableRule[] | Planned |

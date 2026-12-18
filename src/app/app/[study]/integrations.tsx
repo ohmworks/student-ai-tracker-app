@@ -2,86 +2,219 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect,useState,type FormEvent } from 'react';
-import type { Classroom,Inbox } from '../../../contracts/study';
+import { useCallback,useEffect,useMemo,useRef,useState,type FormEvent } from 'react';
+import { classroomMappingLimit,matchClassroomCourse,type Classroom,type Inbox } from '../../../contracts/study';
 import { Badge } from '../ui';
 import { formText,studyFetch } from '../study-client';
 import type { SubjectChoice } from './tasks';
 
 const connectionMessages:Record<string,string> = {
-  connected:'Google Classroom connected. Your course list will appear after the next sync.',
+  connected:'Google Classroom connected. Loading your courses…',
   failed:'Google could not connect. Check app access and try again.',
   denied:'Google access was declined. You can try again when ready.',
   expired:'The connection request expired. Start a new connection.',
+  scope:'Google did not grant every Classroom permission. Reconnect and keep all Classroom boxes ticked.',
+  api_disabled:'The Google Classroom API is not enabled for this app’s Google Cloud project.',
 };
-const syncMessages:Record<string,string> = {
-  queued:'Sync queued or in progress', ready:'Sync complete', failed:'Sync failed', reconnect:'Reconnect required',
+const syncMessages:Record<string,{label:string;tone:'neutral'|'positive'|'negative'|'warning'|'accent'}> = {
+  queued:{label:'Syncing',tone:'accent'}, ready:{label:'Up to date',tone:'positive'}, failed:{label:'Sync failed',tone:'negative'},
+  reconnect:{label:'Reconnect required',tone:'warning'},
 };
 const googleErrors:Record<string,string> = {
-  google_permission:'Google or your school has restricted access to Classroom.',
-  google_submission_permission:'Coursework was imported. Google restricted submission status access.',
-  google_unavailable:'Google was unavailable. Try refreshing again.',
+  google_permission:'Google or your school has restricted access to Classroom for this account.',
+  google_submission_permission:'Coursework was imported, but Google restricted submission status access.',
+  google_unavailable:'Google was unavailable. Sync again in a moment.',
+  google_rate_limited:'Google is rate limiting requests. The next sync will retry automatically.',
   google_limit:'The course list or coursework exceeded the sync limit.',
+  google_api_disabled:'The Google Classroom API is disabled in the app’s Google Cloud project. Enable it, then sync again.',
+  google_scope:'Classroom permissions are incomplete. Reconnect and allow every requested Classroom permission.',
+  reconnect:'Google access expired or was revoked. Reconnect to continue importing.',
+  lease_expired:'The last sync was interrupted. Sync again.',
 };
+const stale = 30*60*1000;
+const ago = (value:string) => {
+  const minutes = Math.round((Date.now()-Date.parse(value))/60000);
+  return minutes<1 ? 'just now' : minutes<60 ? minutes+' min ago' : minutes<1440 ? Math.round(minutes/60)+' h ago'
+    : new Intl.DateTimeFormat(undefined,{dateStyle:'medium',timeStyle:'short'}).format(new Date(value));
+};
+const due = (value:string|null) => value ? new Intl.DateTimeFormat(undefined,{weekday:'short',month:'short',day:'numeric',
+  hour:'numeric',minute:'2-digit'}).format(new Date(value)) : 'No due date';
+type SyncResult = { sync_status:string|null; error_code:string|null; ran:boolean };
+const syncDue = (connection:Classroom|null) => !!connection && connection.sync_status!=='reconnect' &&
+  (connection.sync_status==='queued' || !connection.last_sync || Date.now()-Date.parse(connection.last_sync)>stale);
+
+/** Mount on any page to keep Classroom deadlines fresh without a scheduler; it runs at most every ten minutes per tab. */
+export function ClassroomAutoSync() {
+  const router = useRouter();
+  useEffect(()=>{
+    const last = Number(sessionStorage.getItem('classroom-sync') ?? 0);
+    if (Date.now()-last<10*60*1000) return;
+    sessionStorage.setItem('classroom-sync',String(Date.now()));
+    studyFetch<SyncResult>('classroom',{operation:'sync'}).then(result=>{ if(result.ran) router.refresh(); }).catch(()=>{});
+  },[router]);
+  return null;
+}
+
 export function ClassroomPanel({ configured,connection,result,courses }: {
   configured:boolean; connection:Classroom|null; result?:string; courses:SubjectChoice[];
 }) {
   const router = useRouter();
-  const [pending,setPending] = useState(false);
+  const [pending,setPending] = useState<string|null>(null);
   const [status,setStatus] = useState(result && (result!=='connected' || connection) ? connectionMessages[result] ?? '' : '');
+  const mappingKey = JSON.stringify(connection?.mappings ?? []);
+  const current = useMemo(()=>Object.fromEntries((JSON.parse(mappingKey) as Classroom['mappings'])
+    .map(row=>[row.external_course,row.course_id])) as Record<string,string>,[mappingKey]);
+  // Unsaved selections only; background refreshes never discard them.
+  const [edits,setEdits] = useState<Record<string,string>>({});
+  const [suggested,setSuggested] = useState<Record<string,string>>({});
+  const auto = useRef(0);
+  const choice = (id:string) => Object.hasOwn(edits,id) ? edits[id] : current[id] ?? '';
+  const blocked = !configured || !connection || connection.sync_status==='reconnect';
+  const sync = useCallback(async (operation:'sync'|'refresh',quiet:boolean) => {
+    setPending(operation);
+    if(!quiet) setStatus('');
+    try {
+      const outcome = await studyFetch<SyncResult>('classroom',{operation});
+      if(!quiet || outcome.ran) setStatus(outcome.sync_status==='ready' ? 'Classroom is up to date.' :
+        outcome.error_code ? googleErrors[outcome.error_code] ?? 'Classroom needs attention.' : 'Sync queued. It will finish shortly.');
+      router.refresh();
+    } catch(error) { if(!quiet) setStatus((error as Error).message); }
+    finally { setPending(null); }
+  },[router]);
+  // Sync on open when queued or stale, then keep nudging a queued sync (retries, interrupted runs) a few times.
   useEffect(()=>{
-    if(connection?.sync_status!=='queued'||!configured) return;
-    const interval=setInterval(()=>router.refresh(),8000);
-    return ()=>clearInterval(interval);
-  },[connection?.sync_status,configured,router]);
+    if(!configured || !syncDue(connection) || auto.current>=6) return;
+    const timer = setTimeout(()=>{ auto.current++; void sync('sync',true); },auto.current ? 15000 : 0);
+    return ()=>clearTimeout(timer);
+  },[configured,connection,sync]);
   async function change(operation:string, data:Record<string,unknown>={}) {
     if(operation==='disconnect'&&!window.confirm('Disconnect Google Classroom? Imported deadlines will stay in your tracker.')) return;
-    setPending(true);setStatus('');
+    setPending(operation);setStatus('');
     try {
-      const response=await studyFetch<{url?:string}>('classroom',{operation,...data});
+      const response=await studyFetch<{url?:string}&Partial<SyncResult>>('classroom',{operation,...data});
       if(response.url) {window.location.assign(response.url);return;}
-      setStatus(operation==='disconnect'?'Disconnected. Imported deadlines are still available.':'Sync queued.');
+      setStatus(operation==='disconnect'?'Disconnected. Imported deadlines are still available.':
+        response.error_code ? googleErrors[response.error_code] ?? 'Saved. Classroom needs attention.' :
+        response.sync_status==='ready' ? 'Mappings saved and coursework imported.' : 'Mappings saved. Import is queued.');
+      setSuggested({});setEdits({});
       router.refresh();
     } catch(error) {setStatus((error as Error).message);}
-    finally{setPending(false);}
+    finally{setPending(null);}
   }
-  function map(event:FormEvent<HTMLFormElement>,id:string) {
-    event.preventDefault();
-    void change('map',{external_course:id,course_id:formText(new FormData(event.currentTarget),'course')||null});
+  const catalog = connection?.catalog ?? [];
+  const elsewhere = (id:string) => !!current[id] && !courses.some(course=>course.id===current[id]);
+  function autoMatch() {
+    const next:Record<string,string> = {};
+    for(const item of catalog) if(!current[item.id]) {
+      const match = matchClassroomCourse(item,courses);
+      if(match) next[item.id]=match;
+    }
+    setSuggested(next);
+    setEdits(value=>({...value,...next}));
+    const count = Object.keys(next).length;
+    setStatus(count ? count+' course'+(count===1?'':'s')+' matched by name. Review, then save mappings.' :
+      'No subject names matched. Choose subjects manually.');
   }
-  return <section className="card study-stack">
-    <h2>Classroom connection</h2>
-    {!configured&&<p>Classroom access is unavailable until Google credentials and the worker are configured.</p>}
-    {!connection&&<p>Connecting grants read-only access. Choose which Classroom courses to import by mapping them to subjects.</p>}
-    <div className="study-actions">
-      {configured&&(!connection||connection.sync_status==='reconnect')&&<button className="primary" disabled={pending}
-        onClick={()=>change('connect')}>{connection?'Reconnect Google Classroom':'Connect Google Classroom'}</button>}
-      {connection&&<><Badge>{syncMessages[connection.sync_status] ?? connection.sync_status}</Badge>
-        <button disabled={pending||!configured||connection.sync_status==='reconnect'} onClick={()=>change('refresh')}>Refresh Classroom</button>
-        <button disabled={pending} onClick={()=>change('disconnect')}>Disconnect</button></>}
-      <Link href="/app/deadlines">Open manual deadlines</Link>
-    </div>
-    {connection?.last_sync&&<p>Last successful sync <time dateTime={connection.last_sync}>
-      {new Date(connection.last_sync).toISOString().slice(0,16).replace('T',' ')} UTC</time></p>}
-    {connection?.error_code&&<p>{googleErrors[connection.error_code] ?? 'Classroom needs attention.'}</p>}
-    {connection&&connection.catalog.length>0&&<div className="study-stack">
-      <h3>Course mapping</h3>
-      {!courses.length&&<p>Publish subjects or choose a semester with subjects to map a course.</p>}
-      {connection.catalog.map(item=>{
-        const mapped=connection.mappings.find(mapping=>mapping.external_course===item.id)?.course_id;
-        const elsewhere= mapped && !courses.some(course=>course.id===mapped);
-        return <form className="study-form" key={item.id+':'+mapped} onSubmit={event=>map(event,item.id)}>
-          <label>{item.name}<select name="course" defaultValue={elsewhere?'elsewhere':mapped ?? ''}>
-            {elsewhere&&<option value="elsewhere" disabled>Mapped in another semester</option>}
-            <option value="">Skip this course</option>
-            {courses.map(course=><option key={course.id} value={course.id}>{course.code} · {course.name}</option>)}</select></label>
-          <div className="study-actions"><button disabled={pending||!configured||connection.sync_status==='reconnect'}>Save mapping</button></div>
-        </form>;
-      })}
-      <p>Mapping changes apply to future imports. Classroom submission status and your tracker completion are separate.</p>
-    </div>}
-    <p role="status">{status}</p>
-  </section>;
+  const changed = catalog.filter(item=>!elsewhere(item.id) && choice(item.id)!==(current[item.id] ?? ''));
+  const total = new Set([...Object.keys(current),...catalog.filter(item=>choice(item.id)).map(item=>item.id)]).size;
+  async function save() {
+    const set = changed.filter(item=>choice(item.id)).map(item=>({external_course:item.id,course_id:choice(item.id)}));
+    const cleared = changed.filter(item=>!choice(item.id));
+    if(total-cleared.length>classroomMappingLimit) {
+      setStatus('Map at most '+classroomMappingLimit+' Classroom courses.');return;
+    }
+    for(const item of cleared) await change('map',{external_course:item.id,course_id:null});
+    if(set.length) await change('map_many',{mappings:set});
+  }
+  function importAll() {
+    const next:Record<string,string> = Object.fromEntries(catalog.map(item=>[item.id,choice(item.id)]));
+    for(const item of catalog) if(!next[item.id]) {
+      const match = matchClassroomCourse(item,courses);
+      if(match) next[item.id]=match;
+    }
+    const rows = catalog.filter(item=>next[item.id] && !current[item.id] && !elsewhere(item.id))
+      .slice(0,Math.max(0,classroomMappingLimit-Object.keys(current).length))
+      .map(item=>({external_course:item.id,course_id:next[item.id]}));
+    if(!rows.length) { setStatus('No unmapped courses could be matched to a subject. Choose subjects manually.'); return; }
+    void change('map_many',{mappings:rows});
+  }
+  const state = connection ? syncMessages[connection.sync_status] ?? {label:connection.sync_status,tone:'neutral' as const} : null;
+  const syncing = pending==='sync'||pending==='refresh'||connection?.sync_status==='queued';
+  const subjectName = (id:string) => { const course = courses.find(item=>item.id===id); return course ? course.code+' · '+course.name : 'Another semester'; };
+  const upcoming = connection?.upcoming ?? [];
+  return <div className="study-stack classroom">
+    <section className="card study-stack classroom-connection">
+      <div className="section-heading"><h2>Classroom connection</h2>{state&&<Badge tone={state.tone}>{syncing&&pending?'Syncing':state.label}</Badge>}</div>
+      {!configured&&<div className="classroom-setup">
+        <p>Classroom access is unavailable until Google credentials are configured on the server.</p>
+        <p><small>Set <code>TRACKER_GOOGLE_CLIENT_ID</code>, <code>TRACKER_GOOGLE_CLIENT_SECRET</code>, <code>TRACKER_CLASSROOM_TOKEN_KEY</code> and{' '}
+          <code>TRACKER_WORKER_SERVICE_KEY</code>. The setup steps are in <code>.env.example</code>.</small></p>
+      </div>}
+      {configured&&!connection&&<p>Connect your Google account to see your active Classroom courses. Access is read-only: the tracker reads
+        courses, coursework and your own submission status, and never posts or changes anything in Classroom.</p>}
+      {connection&&<dl className="classroom-meta">
+        <div><dt>Last synced</dt><dd>{connection.last_sync ? <time dateTime={connection.last_sync} suppressHydrationWarning>
+          {ago(connection.last_sync)}</time> : 'Not yet'}</dd></div>
+        <div><dt>Courses found</dt><dd>{catalog.length}</dd></div>
+        <div><dt>Courses imported</dt><dd>{Object.keys(current).length} of {classroomMappingLimit}</dd></div>
+        <div><dt>Deadlines imported</dt><dd>{Object.values(connection.imported ?? {}).reduce((sum,value)=>sum+value,0)}</dd></div>
+      </dl>}
+      {connection?.error_code&&<p className="classroom-error" role="alert">{googleErrors[connection.error_code] ?? 'Classroom needs attention.'}</p>}
+      <div className="study-actions">
+        {configured&&(!connection||connection.sync_status==='reconnect')&&<button className="primary" disabled={!!pending}
+          onClick={()=>change('connect')}>{connection?'Reconnect Google Classroom':'Connect Google Classroom'}</button>}
+        {connection&&<><button className="primary" disabled={!!pending||blocked} onClick={()=>sync('refresh',false)}>
+          {pending==='refresh'?'Syncing…':'Sync now'}</button>
+          <button disabled={!!pending} onClick={()=>change('disconnect')}>Disconnect</button></>}
+        <Link href="/app/deadlines">Open deadlines</Link>
+      </div>
+      {connection&&<p><small>Classroom syncs automatically when you open this page and every 30 minutes when the background
+        worker runs. Deadlines are imported in your timezone from Google’s UTC due times.</small></p>}
+      <p role="status">{status}</p>
+    </section>
+    {connection&&<section className="card study-stack classroom-courses">
+      <div className="section-heading"><h2>Your Classroom courses</h2>
+        {catalog.length>0&&courses.length>0&&<div className="study-actions">
+          <button disabled={!!pending||blocked} onClick={autoMatch}>Auto-match by name</button>
+          <button disabled={!!pending||blocked} onClick={importAll}>Import all matched</button></div>}</div>
+      {!catalog.length&&<p>{connection.last_sync ? 'Google returned no active courses where this account is a student. Join a class in Google Classroom, then sync again.'
+        : 'Your courses will appear after the first sync finishes.'}</p>}
+      {catalog.length>0&&!courses.length&&<p>Publish subjects for this semester to choose where Classroom coursework is imported.</p>}
+      {catalog.length>0&&<ul className="rows classroom-course-list">{catalog.map(item=>{
+        const away = elsewhere(item.id);
+        const count = connection.imported?.[item.id] ?? 0;
+        return <li key={item.id} className={current[item.id]?'classroom-course mapped':'classroom-course'}>
+          <div><strong>{item.name}</strong>
+            <small>{[item.section, current[item.id] ? count+' deadline'+(count===1?'':'s')+' imported' : 'Not imported'].filter(Boolean).join(' · ')}</small>
+            {item.link&&<a href={item.link} target="_blank" rel="noreferrer">Open in Classroom</a>}</div>
+          <div className="study-actions"><label className="classroom-subject">Import into
+            <select value={away ? 'elsewhere' : choice(item.id)} disabled={away||!!pending||blocked}
+              onChange={event=>setEdits(value=>({...value,[item.id]:event.target.value}))}>
+              {away&&<option value="elsewhere" disabled>{subjectName(current[item.id])}</option>}
+              <option value="">Don’t import</option>
+              {courses.map(course=><option key={course.id} value={course.id}>{course.code} · {course.name}</option>)}</select></label>
+            {suggested[item.id]&&<Badge tone="accent">Suggested</Badge>}</div>
+        </li>;
+      })}</ul>}
+      {catalog.length>0&&<div className="study-actions"><button className="primary" disabled={!!pending||blocked||!changed.length}
+        onClick={()=>void save()}>{pending==='map'||pending==='map_many'?'Saving…':'Save mappings'}</button>
+        {changed.length>0&&<button disabled={!!pending} onClick={()=>{setEdits({});setSuggested({});}}>Undo changes</button>}</div>}
+      <p><small>Mapped courses import their published coursework as deadlines. Work you turn in is marked complete once; your own edits
+        to titles, deadlines and completion are kept. Coursework deleted in Classroom is archived here.</small></p>
+    </section>}
+    {connection&&upcoming.length>0&&<section className="card study-stack classroom-upcoming">
+      <div className="section-heading"><h2>Imported from Classroom</h2><Link href="/app/deadlines">All deadlines</Link></div>
+      <ul className="rows">{upcoming.map(item=><li key={item.id}>
+        <div><strong>{item.title}</strong>
+          <small><time dateTime={item.due_at ?? undefined} suppressHydrationWarning>{due(item.due_at)}</time> · {subjectName(item.course_id)}</small>
+          {item.link&&<a href={item.link} target="_blank" rel="noreferrer">Open in Classroom</a>}</div>
+        <div className="study-actions"><Badge tone="accent">Classroom</Badge>
+          {item.submission_state&&<Badge tone={['TURNED_IN','RETURNED'].includes(item.submission_state)?'positive':'neutral'}>
+            {item.submission_state.replaceAll('_',' ').toLowerCase()}</Badge>}
+          {item.status==='done'&&<Badge tone="positive">Completed</Badge>}</div>
+      </li>)}</ul>
+    </section>}
+  </div>;
 }
 
 export function InboxPanel({ data,zone,configured,publicKey,attendanceEnabled }: {

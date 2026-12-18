@@ -2,6 +2,7 @@ import { appOrigin } from '../../../../../auth-policy';
 import { authenticatedStudent } from '../../../../../server/auth';
 import { classroomConfigured, studyDb, studyService } from '../../../../../server/block-b';
 import { exchangeGoogle, stateDigest } from '../../../../../server/classroom';
+import { ProviderError } from '../../../../../server/ai-provider';
 
 export async function GET(request: Request) {
   const target = new URL('/app/classroom',appOrigin());
@@ -24,7 +25,10 @@ export async function GET(request: Request) {
         }
       }
     }
-  } catch { status = 'failed'; }
+  } catch (error) {
+    status = error instanceof ProviderError && (error.code === 'google_scope' || error.code === 'google_api_disabled')
+      ? error.code.replace('google_','') : 'failed';
+  }
   target.searchParams.set('result',status);
   return new Response(null,{ status:303,headers:{ Location:target.href,'Cache-Control':'private, no-store','Referrer-Policy':'no-referrer' } });
 }

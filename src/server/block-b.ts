@@ -3,6 +3,7 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '../types/database.generated';
 import type { Student } from './account-http';
 import { supabaseConnection } from './environment';
+import { aiSettings } from './ai-settings';
 
 type Functions = Database['public']['Functions'];
 // PostgreSQL function arguments can accept NULL even when the generated signature omits it.
@@ -42,11 +43,12 @@ export function workerConfigured() {
   return !!(supabaseConnection().url && process.env.TRACKER_WORKER_SERVICE_KEY && process.env.TRACKER_CRON_SECRET);
 }
 export function aiConfigured() {
-  // ANTHROPIC_MODEL is optional; the provider adapter defaults to a current Claude model.
-  return !!process.env.ANTHROPIC_API_KEY;
+  // Gemini, Groq, OpenRouter, Ollama or Claude; each provider has a default vision model.
+  return !!aiSettings();
 }
+// Classroom syncs inline on page load and "Sync now", so the cron secret is optional here.
 export function classroomConfigured() {
-  return !!(workerConfigured() && process.env.TRACKER_GOOGLE_CLIENT_ID && process.env.TRACKER_GOOGLE_CLIENT_SECRET &&
+  return !!(supabaseConnection().url && process.env.TRACKER_WORKER_SERVICE_KEY && process.env.TRACKER_GOOGLE_CLIENT_ID && process.env.TRACKER_GOOGLE_CLIENT_SECRET &&
     Buffer.from(process.env.TRACKER_CLASSROOM_TOKEN_KEY ?? '', 'base64').length === 32);
 }
 export function pushPublicKey() {

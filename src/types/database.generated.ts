@@ -799,7 +799,9 @@ export type Database = {
       }
       account_export: { Args: never; Returns: Json }
       account_rate: { Args: { bucket: string }; Returns: boolean }
+      account_reset: { Args: { confirmation: string }; Returns: Json }
       account_session_live: { Args: never; Returns: boolean }
+      account_workspace_counts: { Args: never; Returns: Json }
       account_write: {
         Args: { body: Json; operation: string; request_key: string }
         Returns: Json

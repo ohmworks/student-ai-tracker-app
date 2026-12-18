@@ -6,7 +6,7 @@ import { useState, type FormEvent } from 'react';
 import { taskKinds, type Task } from '../../../contracts/study';
 import { civilTime } from '../../../domain/study-plan';
 import { studyFetch, formText, formNumber } from '../study-client';
-import { academicLink, Badge } from '../ui';
+import { academicLink, Badge, Empty } from '../ui';
 
 export type SubjectChoice = { id:string; code:string; name:string; delivery_type:string | null };
 export const categoryLabels = { assignment:'Assignment', project:'Project', practical:'Practical submission', exam:'Exam' };
@@ -20,8 +20,10 @@ export function Tasks({ semester, courses, zone, tasks }: { semester:string; cou
   const [pending,setPending] = useState(false);
   const [formVersion,setFormVersion] = useState(0);
   const now = Date.now();
-  const visible = tasks.filter(task => filter==='completed' ? task.status==='done' : task.status==='todo' &&
-    (filter==='undated' ? !task.due_at : !!task.due_at && (filter==='upcoming' ? Date.parse(task.due_at)>=now : Date.parse(task.due_at)<now)));
+  const matches = (view:typeof filter,task:Task) => view==='completed' ? task.status==='done' : task.status==='todo' &&
+    (view==='undated' ? !task.due_at : !!task.due_at && (view==='upcoming' ? Date.parse(task.due_at)>=now : Date.parse(task.due_at)<now));
+  const visible = tasks.filter(task => matches(filter,task));
+  const counts = Object.fromEntries((['upcoming','overdue','completed','undated'] as const).map(view=>[view,tasks.filter(task=>matches(view,task)).length]));
   async function save(event:FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
@@ -71,20 +73,20 @@ export function Tasks({ semester, courses, zone, tasks }: { semester:string; cou
     </section>
     <section className="card">
       <div className="section-heading"><h2>Your deadlines</h2><Link href={academicLink('/app/planner',semester)}>Open study planner</Link></div>
-      <div className="study-actions" aria-label="Filter deadlines">
+      <div className="segmented filter-bar" role="group" aria-label="Filter deadlines">
         {(['upcoming','overdue','completed','undated'] as const).map(view=><button type="button" key={view}
-          aria-pressed={filter===view} className={filter===view?'primary':'secondary'} onClick={()=>setFilter(view)}>
-          {view[0].toUpperCase()+view.slice(1)}</button>)}
+          aria-pressed={filter===view} onClick={()=>setFilter(view)}>
+          {view[0].toUpperCase()+view.slice(1)}{' '}<span className="count">{counts[view]}</span></button>)}
       </div>
-      {visible.length ? <ul className="rows">{visible.map(task=><li key={task.id}>
+      {visible.length ? <ul className="rows task-list">{visible.map(task=><li key={task.id} className={'task-row priority-'+task.priority}>
         <div><strong>{task.title}</strong><small>{courses.find(item=>item.id===task.course_id)?.code} · {categoryLabels[task.kind]} · {task.effort_minutes} min</small>
           <small>{task.due_at?new Intl.DateTimeFormat('en',{dateStyle:'medium',timeStyle:'short',timeZone:zone}).format(new Date(task.due_at)):'No deadline'}</small>
           {task.external_work&&<small>Classroom submission · {task.submission_state?.replaceAll('_',' ').toLowerCase() ?? 'status unavailable'}
             {task.due_override&&' · Local deadline override'}</small>}
           {task.link&&/^https?:\/\//i.test(task.link)&&<a href={task.link} target="_blank" rel="noreferrer">Open task link</a>}</div>
-        <div className="study-actions"><Badge tone={task.priority===3?'warning':'neutral'}>{priorities[task.priority-1]}</Badge>
+        <div className="study-actions"><Badge tone={task.status==='done'?'positive':task.due_at&&Date.parse(task.due_at)<now?'negative':task.priority===3?'warning':'neutral'}>{task.status==='done'?'Completed':task.due_at&&Date.parse(task.due_at)<now?'Overdue':priorities[task.priority-1]+' priority'}</Badge>
           <button type="button" onClick={()=>{setEditing(task);setMessage('');document.querySelector('input[name=title]')?.scrollIntoView({block:'center'});}}>Edit</button></div>
-      </li>)}</ul> : <p>No {filter} tasks.</p>}
+      </li>)}</ul> : <Empty title={'No '+filter+' tasks.'}>{filter==='upcoming'?'Add a deadline above or import coursework from Google Classroom.':'Deadlines that match this filter will appear here.'}</Empty>}
     </section>
   </div>;
 }

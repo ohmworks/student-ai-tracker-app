@@ -36,7 +36,7 @@ export default async function TimetablePage({ searchParams }: {
         <Link href={academicLink('/app/onboarding',semester.id,{step:'calendar'})} className="button secondary">Teaching calendar</Link></>} />
     {query.imported==='1'&&<p role="status" className="notice success">Reviewed classes were added to your timetable.</p>}
     {canPlan ? <TimetableEditor semester={semester} courses={courses} today={minEffective} selected={chosen} options={editOptions} />
-      : <section className="card"><Empty title="Publish subjects before scheduling classes"
+      : <section className="card"><Empty title="Publish subjects before scheduling classes" art="calendar"
         action={<Link className="button primary" href={academicLink('/app/onboarding',semester.id)}>Finish semester setup</Link>}>
         Set your teaching days and attendance rules in semester setup.</Empty></section>}
     <section className="card calendar">
@@ -96,7 +96,7 @@ export default async function TimetablePage({ searchParams }: {
           <small>{rule.lecture_type}{rule.room ? ' · '+rule.room : ''}{rule.batch ? ' · '+rule.batch : ''}{rule.teacher ? ' · '+rule.teacher : ''} · From {prettyDate(rule.valid_from)}</small></div>
         <TimetableEditor semester={semester} courses={courses} today={minEffective} selected={chosen}
           options={[{ kind:'rule',rule },{ kind:'retire',rule }]} />
-      </li>)}</ul> : <Empty title="No weekly classes yet">Add a weekly class to generate its dates through the semester end.</Empty>}
+      </li>)}</ul> : <Empty title="No weekly classes yet" art="calendar">Add a weekly class to generate its dates through the semester end.</Empty>}
     </section>}
   </>;
 }

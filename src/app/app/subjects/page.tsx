@@ -2,18 +2,22 @@
 import Link from 'next/link';
 import { getWorkspace } from '../../../server/workspace';
 import type { ScopeSummary } from '../../../domain/semester-attendance';
-import { academicLink, Badge, Empty, MissingSemester, PageHeader, percentage, prettyDate, ScheduleUnavailable } from '../ui';
+import { academicLink, Badge, Bar, Empty, MissingSemester, PageHeader, percentage, prettyDate, Ring, ScheduleUnavailable } from '../ui';
 
 function Metrics({ scope }: { scope:ScopeSummary }) {
   const { facts, unit } = scope;
   const eligible = !scope.incomplete && facts?.eligible;
+  const tone = scope.incomplete?'warning':eligible?'positive':facts?.known?'negative':'neutral';
   return <section className="scope">
     <div className="section-heading">
       <h3>{scope.category==='combined'?'Attendance':scope.category==='theory'?'Theory attendance':'Practical attendance'}</h3>
-      <Badge tone={scope.incomplete?'warning':eligible?'positive':facts?.known?'negative':'neutral'}>
+      <Badge tone={tone}>
         {scope.incomplete?'Provisional':eligible?'At target':facts?.known?'Below target':'No recorded attendance'}
       </Badge>
     </div>
+    <div className="scope-visual"><Ring value={facts?.percentage ?? null} target={scope.thresholdBps/100} tone={tone} size={72} />
+      <div className="scope-bar"><Bar value={facts?.percentage ?? null} target={scope.thresholdBps/100} tone={tone} />
+        <small>Marker shows the {percentage(scope.thresholdBps/100)} target</small></div></div>
     <div className="metric-grid"><div><span>Current</span><strong>{percentage(facts?.percentage ?? null)}</strong></div>
       <div><span>Target</span><strong>{percentage(scope.thresholdBps/100)}</strong></div>
       <div><span>Recovery</span><strong>{scope.recovery===null?(scope.unreachable && scope.thresholdBps===10000?'Impossible':'—'):scope.recovery}</strong></div>
@@ -40,7 +44,7 @@ export default async function SubjectsPage({ searchParams }: { searchParams: Pro
       semesters={semesters} active={semester.id}
       action={<Link className="button secondary" href={academicLink('/app/onboarding',semester.id)}>Edit semester setup</Link>} />
     {!workspace.scheduleReady && <ScheduleUnavailable />}
-    {!subjects.length && <section className="card"><Empty title="No subjects published">Add your subjects in semester setup.</Empty></section>}
+    {!subjects.length && <section className="card"><Empty title="No subjects published" art="chart">Add your subjects in semester setup.</Empty></section>}
     <div className="subject-stack">{subjects.map(({course,scopes})=><article className="card subject-card" id={'subject-'+course.id} key={course.id}>
       <div className="section-heading"><div><p className="eyebrow">{course.code}</p><h2>{course.name}</h2>
         {course.instructor && <p>{course.instructor}</p>}</div><Badge>{course.delivery_type}</Badge></div>

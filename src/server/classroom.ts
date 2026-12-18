@@ -8,7 +8,7 @@ const scopes = ['openid','https://www.googleapis.com/auth/classroom.courses.read
   'https://www.googleapis.com/auth/classroom.coursework.me.readonly'];
 const callback = () => new URL('/api/v1/classroom/callback', appOrigin()).href;
 const tokenEndpoint = 'https://oauth2.googleapis.com/token';
-const tokenSchema = z.object({ access_token: z.string().min(1), refresh_token: z.string().min(1).optional() });
+const tokenSchema = z.object({ access_token: z.string().min(1), refresh_token: z.string().min(1).optional(), scope: z.string().optional() });
 const oauthClient = () => ({
   client_id: process.env.TRACKER_GOOGLE_CLIENT_ID ?? '', client_secret: process.env.TRACKER_GOOGLE_CLIENT_SECRET ?? '',
 });
@@ -52,23 +52,38 @@ async function tokens(params: Record<string,string>, signal: AbortSignal) {
   if (!response.ok) {
     const error = await response.json().catch(() => ({}));
     if (error.error === 'invalid_grant') throw new ProviderError('reconnect');
-    throw googleError(response);
+    throw await googleError(response);
   }
   return tokenSchema.parse(await response.json());
 }
-function googleError(response: Response) {
+// Safe codes only: Google's message text is never shown or stored.
+async function googleError(response: Response) {
   const status = response.status;
-  return status === 401 ? new ProviderError('reconnect') : status === 403 ? new ProviderError('google_permission') :
-    new ProviderError('google_unavailable', status === 429 || status >= 500
-      ? Math.min(3600, Number(response.headers.get('retry-after')) || 45) : null);
+  if (status === 401) return new ProviderError('reconnect');
+  if (status === 403) {
+    const text = await response.text().catch(() => '');
+    if (/SERVICE_DISABLED|accessNotConfigured|has not been used in project/.test(text)) return new ProviderError('google_api_disabled');
+    if (/ACCESS_TOKEN_SCOPE_INSUFFICIENT|insufficientPermissions|insufficient authentication scopes/i.test(text)) return new ProviderError('google_scope');
+    if (/RATE_LIMIT_EXCEEDED|rateLimitExceeded|userRateLimitExceeded|quota/i.test(text)) return new ProviderError('google_rate_limited', 120);
+    return new ProviderError('google_permission');
+  }
+  return new ProviderError(status === 429 ? 'google_rate_limited' : 'google_unavailable', status === 429 || status >= 500
+    ? Math.min(3600, Number(response.headers.get('retry-after')) || 45) : null);
 }
 export async function exchangeGoogle(code: string, verifier: string, owner: string) {
   const signal = AbortSignal.timeout(15000);
   const grant = await tokens({ grant_type: 'authorization_code', code, code_verifier: verifier, redirect_uri: callback() }, signal);
   if (!grant.refresh_token) throw new ProviderError('reconnect');
+  // Granular consent lets a student untick a scope; an incomplete grant cannot sync.
+  const granted = new Set(grant.scope?.split(' ') ?? scopes);
+  if (scopes.some(scope => !granted.has(scope))) {
+    await googleFetch('https://oauth2.googleapis.com/revoke', { method: 'POST', body: new URLSearchParams({ token: grant.refresh_token }) },
+      signal).catch(() => {});
+    throw new ProviderError('google_scope');
+  }
   const profile = await googleFetch('https://openidconnect.googleapis.com/v1/userinfo',
     { headers: { Authorization: 'Bearer ' + grant.access_token } }, signal);
-  if (!profile.ok) throw googleError(profile);
+  if (!profile.ok) throw await googleError(profile);
   const { sub } = z.object({ sub: z.string().min(1).max(255) }).parse(await profile.json());
   return { subject: sub, encrypted: encryptRefresh(grant.refresh_token, owner) };
 }
@@ -84,7 +99,7 @@ async function googlePages<T>(path: string, field: string, token: string, params
     const url = new URL('https://classroom.googleapis.com/v1/' + path);
     url.search = new URLSearchParams({ ...params, pageSize: '100', ...(pageToken ? { pageToken } : {}) }).toString();
     const response = await googleFetch(url, { headers: { Authorization: 'Bearer ' + token } }, signal);
-    if (!response.ok) throw googleError(response);
+    if (!response.ok) throw await googleError(response);
     const payload = await response.json();
     items.push(...z.array(schema).parse(payload[field] ?? []));
     pageToken = z.string().optional().parse(payload.nextPageToken);
@@ -99,26 +114,34 @@ const workFields = z.object({ id: z.string().min(1).max(100), title: z.string().
   dueTime: z.object({ hours: z.number().int().min(0).max(23).default(0), minutes: z.number().int().min(0).max(59).default(0),
     seconds: z.number().int().min(0).max(59).default(0) }).optional(),
 });
+// Classroom due dates and times are UTC. A date without a time is treated as the end of that UTC day.
 export function googleDeadline({ dueDate, dueTime }: Pick<z.infer<typeof workFields>, 'dueDate'|'dueTime'>) {
-  if (!dueDate || !dueTime) return null;
+  if (!dueDate) return null;
   const { year, month, day } = dueDate;
-  const result = new Date(Date.UTC(year, month-1, day, dueTime.hours, dueTime.minutes, dueTime.seconds));
+  const time = dueTime ?? { hours: 23, minutes: 59, seconds: 0 };
+  const result = new Date(Date.UTC(year, month-1, day, time.hours, time.minutes, time.seconds));
   return result.getUTCMonth() === month-1 ? result.toISOString() : null;
 }
+const classroomLink = (value?: string) =>
+  value && value.length <= 800 && /^https:\/\/classroom\.google\.com\//.test(value) ? value : null;
 export type ClassroomPayload = { credential: string; generation: string; mappings: { external_course: string }[] };
 export async function syncGoogle(payload: ClassroomPayload, owner: string, rotated: (credential: string) => Promise<void>) {
   const signal = AbortSignal.timeout(48000);
   const refresh = decryptRefresh(payload.credential, owner);
   const grant = await tokens({ grant_type: 'refresh_token', refresh_token: refresh }, signal);
   if (grant.refresh_token && grant.refresh_token !== refresh) await rotated(encryptRefresh(grant.refresh_token, owner));
-  const catalog = await googlePages('courses','courses',grant.access_token,
-    { studentId: 'me', courseStates: 'ACTIVE', fields: 'nextPageToken,courses(id,name)' },
-    z.object({ id: courseId, name: z.string().min(1).max(500) }), signal);
+  const courses = await googlePages('courses','courses',grant.access_token,
+    { studentId: 'me', courseStates: 'ACTIVE', fields: 'nextPageToken,courses(id,name,section,alternateLink)' },
+    z.object({ id: courseId, name: z.string().min(1).max(500), section: z.string().optional(), alternateLink: z.string().optional() }), signal);
+  const catalog = courses.slice(0, 200).map(({ id, name, section, alternateLink }) => ({ id, name: name.slice(0,160),
+    ...(section?.trim() ? { section: section.trim().slice(0,120) } : {}),
+    ...(classroomLink(alternateLink) ? { link: classroomLink(alternateLink)! } : {}) }));
   const work: { course: string; id: string; title: string; link: string | null; due: string | null; submission: string | null }[] = [];
+  const synced: string[] = [];
   let permissionLimited = false;
   for (const mapping of payload.mappings) {
     const course = courseId.parse(mapping.external_course);
-    if (!catalog.some(item => item.id === course)) continue;
+    if (!courses.some(item => item.id === course)) continue;
     const assignments = await googlePages('courses/'+course+'/courseWork','courseWork',grant.access_token,
       { courseWorkStates: 'PUBLISHED', fields: 'nextPageToken,courseWork(id,title,alternateLink,dueDate,dueTime)' }, workFields, signal);
     const submissionStatus = new Map<string,string>();
@@ -133,10 +156,13 @@ export async function syncGoogle(payload: ClassroomPayload, owner: string, rotat
     }
     for (const item of assignments) {
       work.push({ course, id: item.id, title: item.title.slice(0,120),
-        link: /^https:\/\/classroom\.google\.com\//.test(item.alternateLink ?? '') ? item.alternateLink!.slice(0,800) : null,
+        link: classroomLink(item.alternateLink),
         due: googleDeadline(item), submission: submissionStatus.get(item.id) ?? null });
       if (work.length > 2500) throw new ProviderError('google_limit');
     }
+    synced.push(course);
   }
-  return { generation: payload.generation, catalog, work, warning: permissionLimited ? 'google_submission_permission' : null };
+  // courses lists every mapped course read completely, so missing coursework there was deleted or unpublished.
+  return { generation: payload.generation, catalog, courses: synced, work,
+    warning: permissionLimited ? 'google_submission_permission' : null };
 }

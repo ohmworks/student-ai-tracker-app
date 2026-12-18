@@ -45,7 +45,7 @@ export default async function AttendancePage({ searchParams }: {
         </form>}
       </div>
       {shown.length ? <CheckIn key={semester.id+(pending?'pending'+pageNumber:chosen)} semesterId={semester.id}
-        now={now} lectures={shown} courses={courses} /> : <Empty title={pending?'No unresolved classes':'No classes for this date'}
+        now={now} lectures={shown} courses={courses} /> : <Empty art={pending?'list':'calendar'} title={pending?'No unresolved classes':'No classes for this date'}
         action={!pending ? <Link href={academicLink('/app/timetable',semester.id,{date:chosen,view:'agenda'})}>Open the dated agenda</Link> : undefined}>
         {pending ? 'Scheduled classes that start without an outcome will appear here.' : 'Scheduled and extra classes from your timetable will appear here.'}
       </Empty>}

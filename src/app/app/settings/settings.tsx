@@ -17,6 +17,7 @@ export function Settings() {
   const [cursor, setCursor] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [resetting, setResetting] = useState(false);
   const [feedback, setFeedback] = useState<{ error: boolean; text: string }>();
   const retry = useRef<{ signature: string; key: string; semesterId?: string } | null>(null);
 
@@ -124,6 +125,27 @@ export function Settings() {
           <label>End date <input name="ends_on" type="date" required /></label>
           <button disabled={busy || loading}>{busy ? 'Please wait…' : 'Add semester'}</button>
         </form>
+      </section>
+      <section className="card account-form danger-zone" aria-labelledby="danger-zone">
+        <h2 id="danger-zone">Danger zone</h2>
+        <h3>Reset workspace data</h3>
+        <p>Permanently removes every semester, subject, timetable, class, attendance mark, task, document, study session, tutor conversation, notification and Google Classroom link from this account. Your sign-in and profile stay, so you can set up a fresh semester. Export your data first from Security if you may need it.</p>
+        {!resetting ? <button className="danger" disabled={busy || loading} onClick={() => setResetting(true)}>Reset workspace data…</button> :
+          <form className="fields" onSubmit={event => {
+            event.preventDefault();
+            const form = event.currentTarget;
+            void perform(async () => {
+              await accountFetch('account/reset', 'POST', { confirmation: String(new FormData(form).get('confirmation')) });
+              setResetting(false);
+              await load();
+            }, 'Workspace data was reset. Set up a semester to start again.');
+          }}>
+            <label>Type RESET to confirm <input name="confirmation" autoComplete="off" pattern="RESET" required autoFocus /></label>
+            <div className="actions">
+              <button className="danger" disabled={busy}>{busy ? 'Resetting…' : 'Permanently reset workspace'}</button>
+              <button type="button" className="secondary" disabled={busy} onClick={() => setResetting(false)}>Cancel</button>
+            </div>
+          </form>}
       </section>
     </>}
   </>;

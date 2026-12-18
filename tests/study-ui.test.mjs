@@ -56,7 +56,7 @@ test('Chrome walkthrough with real local PDF extraction and an explicitly stubbe
       windowsHide:true,stdio:['ignore','pipe','pipe'],env:{...process.env,APP_URL:origin,NEXT_TELEMETRY_DISABLED:'1',
         TRACKER_OPEN_AUTH:'false',NEXT_PUBLIC_SUPABASE_URL:'http://127.0.0.1:'+backend.address().port,
         NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:'browser-fixture',TRACKER_WORKER_SERVICE_KEY:workerKey,TRACKER_CRON_SECRET:cron,
-        ANTHROPIC_API_KEY:'browser-test-transport',ANTHROPIC_MODEL:'test-only',
+        ANTHROPIC_API_KEY:'browser-test-transport',ANTHROPIC_MODEL:'test-only',AI_PROVIDER:'anthropic',AI_API_KEY:'',AI_MODEL:'',AI_BASE_URL:'',
         TRACKER_GOOGLE_CLIENT_ID:'',TRACKER_GOOGLE_CLIENT_SECRET:'',
         TRACKER_VAPID_PUBLIC_KEY:vapid.publicKey,TRACKER_VAPID_PRIVATE_KEY:vapid.privateKey,TRACKER_VAPID_SUBJECT:'mailto:test@example.test'},
     });

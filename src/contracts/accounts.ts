@@ -32,3 +32,5 @@ export const exportResponse = z.object({
   assignments: z.array(z.record(z.string(), z.unknown())), academic_revisions: z.array(z.record(z.string(), z.unknown())),
 });
 
+export const resetConfirmation = z.strictObject({ confirmation: z.literal('RESET') });
+export const resetResponse = z.object({ reset: z.literal(true), removed: z.record(z.string(), z.number().int().min(0)) });

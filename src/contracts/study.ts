@@ -57,11 +57,17 @@ export const tutorQuestion = z.strictObject({
   ...subject, question: z.string().trim().min(1).max(3000), mode: z.enum(explanationModes),
   grounded: z.boolean(), image: uuid.nullable(),
 });
+const classroomCourse = z.string().regex(/^\d{1,40}$/);
+export const classroomMappingLimit = 10;
 export const classroomMutation = z.discriminatedUnion('operation', [
   z.strictObject({ operation: z.literal('connect') }),
   z.strictObject({ operation: z.literal('disconnect') }),
   z.strictObject({ operation: z.literal('refresh') }),
-  z.strictObject({ operation: z.literal('map'), external_course: z.string().regex(/^\d{1,40}$/), course_id: uuid.nullable() }),
+  // Page-load sync: runs only queued or stale work, without the manual refresh budget.
+  z.strictObject({ operation: z.literal('sync') }),
+  z.strictObject({ operation: z.literal('map'), external_course: classroomCourse, course_id: uuid.nullable() }),
+  z.strictObject({ operation: z.literal('map_many'), mappings: z.array(z.strictObject({ external_course: classroomCourse,
+    course_id: uuid })).min(1).max(classroomMappingLimit).refine(rows => new Set(rows.map(row => row.external_course)).size === rows.length) }),
 ]);
 const endpoint = z.url({ protocol: /^https$/ }).max(2048).refine(value =>
   /^https:\/\/(fcm\.googleapis\.com|updates\.push\.services\.mozilla\.com|web\.push\.apple\.com|[a-z0-9-]+\.notify\.windows\.com)\//.test(value));
@@ -93,10 +99,42 @@ export type SourceReference = { id: string; name: string; page: number };
 export type TutorTurn = {
   id: string; question: string; answer: string | null; grounded: boolean; sources: SourceReference[]; state: 'pending'|'ready'|'failed';
 };
-export type Classroom = {
-  catalog: { id: string; name: string }[]; mappings: { external_course: string; course_id: string }[];
-  last_sync: string | null; sync_status: string; error_code: string | null;
+export type ClassroomCourse = { id: string; name: string; section?: string; link?: string };
+export type ClassroomImport = {
+  id: string; course_id: string; external_course: string; title: string; due_at: string | null; status: 'todo'|'done';
+  link: string | null; submission_state: string | null;
 };
+export type Classroom = {
+  catalog: ClassroomCourse[]; mappings: { external_course: string; course_id: string }[];
+  last_sync: string | null; next_poll?: string | null; sync_status: string; error_code: string | null;
+  imported?: Record<string, number>; upcoming?: ClassroomImport[];
+};
+/** Suggests a subject for a Classroom course by code or name overlap; null when nothing is a clear match. */
+export function matchClassroomCourse(course: { name: string; section?: string }, subjects: { id: string; code: string; name: string }[]) {
+  const norm = (value: string) => value.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, ' ').trim();
+  const words = (value: string) => new Set(norm(value).split(' ').filter(word => word.length > 2 &&
+    !['and','the','for','lab','class','section','sem','semester','div'].includes(word)));
+  const label = norm(course.name + ' ' + (course.section ?? ''));
+  let best: { id: string; score: number } | null = null;
+  let tied = false;
+  for (const subject of subjects) {
+    const code = norm(subject.code), name = norm(subject.name);
+    let score = 0;
+    if (name && (label === name || norm(course.name) === name)) score = 100;
+    else if (code && (' ' + label + ' ').includes(' ' + code + ' ')) score = 90;
+    else if (name.length > 3 && label.includes(name)) score = 80;
+    else if (norm(course.name).length > 3 && name.includes(norm(course.name))) score = 70;
+    else {
+      const mine = words(subject.name), theirs = words(course.name);
+      const shared = [...mine].filter(word => theirs.has(word)).length;
+      if (shared && mine.size) score = Math.round(60 * shared / Math.max(mine.size, theirs.size));
+    }
+    if (score < 30) continue;
+    if (!best || score > best.score) { best = { id: subject.id, score }; tied = false; }
+    else if (score === best.score) tied = true;
+  }
+  return best && !tied ? best.id : null;
+}
 export type Inbox = {
   preferences: { attendance_time: string | null; quiet_start: string | null; quiet_end: string | null } | null;
   items: { id: string; category: 'task'|'study'|'attendance'; title: string; due_at: string; read_at: string | null }[];

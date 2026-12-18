@@ -19,3 +19,11 @@ test('authentication, unsupported operations and outages have safe actionable fe
   assert.equal(classifyProviderFailure(503), 'provider_unavailable');
   assert.equal(classifyProviderFailure(500, 'api_error', 'secret or arbitrary provider content'), 'provider_unavailable');
 });
+test('Gemini and OpenAI-compatible failures classify without reading messages', () => {
+  assert.equal(classifyProviderFailure(429, 'RESOURCE_EXHAUSTED'), 'provider_rate_limit');
+  assert.equal(classifyProviderFailure(0, 'RESOURCE_EXHAUSTED'), 'provider_rate_limit');
+  assert.equal(classifyProviderFailure(400, 'INVALID_ARGUMENT', 'invalid_api_key'), 'provider_credentials');
+  assert.equal(classifyProviderFailure(0, 'PERMISSION_DENIED'), 'provider_credentials');
+  assert.equal(classifyProviderFailure(429, 'insufficient_quota', 'insufficient_quota'), 'provider_quota');
+  assert.equal(classifyProviderFailure(400, 'INVALID_ARGUMENT'), 'provider_configuration');
+});

@@ -4,12 +4,12 @@ import type { Classroom, DocumentRecord, Inbox, TutorTurn, Work } from '../../..
 import { uuid } from '../../../contracts/schemas';
 import { aiConfigured, classroomConfigured, missingStudySchema, pushPublicKey, studyDb, workerConfigured } from '../../../server/block-b';
 import { getWorkspaceIndex, localDate } from '../../../server/workspace';
-import { academicLink, MissingSemester, PageHeader } from '../ui';
+import { academicLink, Empty, MissingSemester, PageHeader } from '../ui';
 import { Tasks } from './tasks';
 import { Planner } from './planner';
 import { Documents, TimetableImport } from './documents';
 import { Tutor } from './tutor';
-import { ClassroomPanel, InboxPanel } from './integrations';
+import { ClassroomAutoSync, ClassroomPanel, InboxPanel } from './integrations';
 
 const titles = { deadlines:'Deadlines', planner:'Study planner', tutor:'AI tutor', 'timetable-import':'Import timetable',
   classroom:'Google Classroom', inbox:'Notifications' };
@@ -32,7 +32,7 @@ export default async function StudyPage({ params, searchParams }: {
   if (!semester && name !== 'inbox' && name !== 'classroom') return <MissingSemester title={titles[name]} semesters={semesters} />;
   const db = studyDb(student);
   const header = <PageHeader title={titles[name]} description={descriptions[name]} semesters={name==='inbox'?[]:semesters} active={semester?.id} />;
-  const unavailable = <>{header}<section className="card" role="status">Apply the Block B database migrations to use this workspace.</section></>;
+  const unavailable = <>{header}<section className="card callout warning" role="status">Apply the Block B database migrations to use this workspace.</section></>;
   if (name === 'inbox') {
     const { data, error } = await db.rpc('block_b_inbox_view');
     if (missingStudySchema(error?.code)) return unavailable;
@@ -52,7 +52,7 @@ export default async function StudyPage({ params, searchParams }: {
       result={query.result} courses={courses} /></>;
   }
   if (!semester?.onboarding_completed_at || !courses.length) return <>{header}<section className="card">
-    <p>Publish subjects before using this feature.</p><Link href={academicLink('/app/onboarding',semester!.id)}>Open semester setup</Link>
+    <Empty title="No published subjects yet" art="list" action={<Link className="button primary" href={academicLink('/app/onboarding',semester!.id)}>Open semester setup</Link>}>Publish subjects before using this feature.</Empty>
   </section></>;
   const course = uuid.safeParse(query.course).success ? courses.find(item => item.id === query.course) : courses[0];
   const view = (view_name: string, selected_course?: string) => db.rpc('block_b_workspace',
@@ -61,7 +61,7 @@ export default async function StudyPage({ params, searchParams }: {
   if (missingStudySchema(primary.error?.code)) return unavailable;
   if (primary.error) throw primary.error;
   const pageProps = { semester:semester.id, courses, zone };
-  if (name === 'deadlines') return <>{header}<Tasks {...pageProps} tasks={(primary.data as Work).tasks} /></>;
+  if (name === 'deadlines') return <>{header}{classroomConfigured() && <ClassroomAutoSync />}<Tasks {...pageProps} tasks={(primary.data as Work).tasks} /></>;
   if (name === 'planner') return <>{header}<Planner {...pageProps} work={primary.data as Work} today={today} /></>;
   if (name === 'timetable-import') {
     const academicToday = localDate(new Date().toISOString(),semester.timezone ?? zone);

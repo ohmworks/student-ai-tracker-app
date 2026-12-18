@@ -34,6 +34,8 @@ The [Block B setup](docs/architecture/block-b-study-workspace.md#setup) lists th
 
 ## Verification and maintenance
 
+The AI tutor and scanned OCR work for free with a Google Gemini key: open [Google AI Studio](https://aistudio.google.com), choose **Get API key**, and add `GEMINI_API_KEY=<key>` to `.env.local`, then restart. Free-tier rate and daily limits apply. Groq, OpenRouter free models, a local [Ollama](https://ollama.com) model (`AI_PROVIDER=ollama`, offline, no key) or the paid Claude API can be chosen with `AI_PROVIDER`; see `.env.example`.
+
 For live AI tutor, scanned OCR and Google Classroom setup, follow the [live integration acceptance checklist](docs/testing/live-integrations.md). It includes safe configuration checks and separate live-provider and browser acceptance steps.
 
 - `npm test` covers contracts and deterministic attendance calculations.
@@ -44,3 +46,5 @@ For live AI tutor, scanned OCR and Google Classroom setup, follow the [live inte
 - `npm run test:hosted:sql` and `npm run test:hosted` are the established Block 3 hosted checks. The latter requires `TEST_EMAIL_A` and `TEST_PASSWORD_A` as well as management access. Use disposable data and accounts for additional hosted scheduling acceptance. Keep passwords and management tokens outside the project files.
 
 The hosted migration map currently records 003–009. The configured project already had the 001/002 schema without matching ledger entries. Avoid a blind `supabase db push` against that project. The Block A report records local verification and its historical hosted acceptance work; consult the live integration checklist for current provider blockers. [Block A architecture](docs/architecture/block-a-timetable-attendance.md) · [Block A verification](docs/testing/block-a-verification.md) · [Module handoff](docs/planning/module-dependencies.md)
+
+Workspace reset (Settings → Danger zone, `POST /api/v1/account/reset`) needs `supabase/migrations/202612180010_workspace_reset.sql`, which is not yet in the hosted map. Apply it by name in the Supabase SQL editor (or `psql "$DATABASE_URL" -f supabase/migrations/202612180010_workspace_reset.sql`), then record its version in docs/testing/hosted-migrations.json. To clear a preset account from the command line, run `node --env-file=.env.local scripts/reset-account-data.mjs --email <email>` for a dry run of that account's row counts, then add `--execute`. The script signs in as the account (`RESET_ACCOUNT_PASSWORD`, or `TEST_EMAIL_A`/`TEST_PASSWORD_A`); the sign-in and profile are kept.

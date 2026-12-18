@@ -30,7 +30,7 @@ export function SecuritySettings({ deletionEnabled }: { deletionEnabled: boolean
       })}>Download JSON</button>
       <a className="button secondary" href="/api/v1/account/export?include=documents">Download JSON with original documents</a>
     </section>
-    <section className="card account-form">
+    <section className="card account-form danger-zone">
       <h2>Delete your account</h2>
       <p>Permanent deletion removes your sign-in, student profile, semesters, academic records, private documents, tutor history and revision history from the active database. Backup copies expire on the project’s backup schedule. You can export your data first.</p>
       {deletionEnabled ? <button disabled={busy} onClick={() => void perform(async () => {
@@ -51,7 +51,7 @@ export function SecuritySettings({ deletionEnabled }: { deletionEnabled: boolean
         <button className="danger" disabled={busy}>Permanently delete my account</button>
       </form>}
     </section>
-    {busy && <p role="status">Please wait…</p>}
-    {feedback && <p role={feedback.error ? 'alert' : 'status'}>{feedback.text}</p>}
+    {busy && <p role="status" className="notice">Please wait…</p>}
+    {feedback && <p className={'notice'+(feedback.error ? '' : ' success')} role={feedback.error ? 'alert' : 'status'}>{feedback.text}</p>}
   </>;
 }
