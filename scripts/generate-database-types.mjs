@@ -1,0 +1,16 @@
+import {readdir,readFile,mkdir,writeFile} from 'node:fs/promises';
+import {createHash} from 'node:crypto';
+const token=process.env.SUPABASE_ACCESS_TOKEN,url=process.env.NEXT_PUBLIC_SUPABASE_URL;
+if(!token||!url)throw new Error('Set SUPABASE_ACCESS_TOKEN and NEXT_PUBLIC_SUPABASE_URL in the execution environment.');
+const projectRef=new URL(url).hostname.split('.')[0];
+if(!/^[a-z]{20}$/.test(projectRef))throw new Error('Invalid hosted project URL');
+const headers={Authorization:`Bearer ${token}`};
+const response=await fetch(`https://api.supabase.com/v1/projects/${projectRef}/types/typescript?included_schemas=public`,{headers});
+if(!response.ok)throw new Error('Schema type generation failed: '+response.status);
+const {types}=await response.json();if(typeof types!=='string'||!types.includes('onboarding_finish')||!types.includes('academic_schedule_write'))throw new Error('Apply the publication and schedule migrations before generating types');
+const migrations=[];for(const name of (await readdir('supabase/migrations')).filter(n=>n.endsWith('.sql')).sort())migrations.push({name,sha256:createHash('sha256').update(await readFile('supabase/migrations/'+name)).digest('hex')});
+await mkdir('src/types',{recursive:true});await writeFile('src/types/database.generated.ts',types);
+await writeFile('src/types/database.provenance.json',JSON.stringify({projectRef,generatedAt:new Date().toISOString(),generator:'Supabase Management API /types/typescript?included_schemas=public',migrations},null,2)+'\n');
+const history=await fetch(`https://api.supabase.com/v1/projects/${projectRef}/database/migrations`,{headers});if(!history.ok)throw new Error('Migration history read failed');
+await mkdir('docs/testing',{recursive:true});await writeFile('docs/testing/hosted-migrations.json',JSON.stringify({projectRef,verifiedOn:new Date().toISOString(),inheritedBaseline:['202611160001_foundation.sql','202611160002_accounts.sql'],note:'Baseline schema existed before this task without migration ledger entries. API-applied migrations retain their original server-assigned versions; match repository files by name.',migrations:await history.json()},null,2)+'\n');
+console.log('Generated database types, provenance and read-only hosted migration mapping.');

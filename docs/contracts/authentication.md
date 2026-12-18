@@ -1,0 +1,29 @@
+# Authentication and authorization
+
+Supabase Auth is the sole identity provider. The app uses email/password and Google sign-in, SSR cookies, email token-hash verification, and a PKCE code exchange for Google. Server actions and cookie-authenticated JSON mutations require the exact deployment Origin. The browser never receives an administrative Supabase key. The server-only SSR clients set HttpOnly, SameSite=Lax cookies and Secure in production.
+
+## Preset accounts for the college demo
+
+The default app exposes email/password sign-in and sign-out. Pre-provision and confirm each preset user in Supabase Auth. Disable hosted self-signup for a private deployment. Public signup, recovery, verification emails and Google sign-in require the app's explicit `TRACKER_OPEN_AUTH=true` setting and their corresponding provider setup. [Supabase Auth configuration](https://supabase.com/docs/guides/auth/general-configuration) · [Admin user creation](https://supabase.com/docs/reference/javascript/auth-admin-createuser)
+
+Deletion is independent of open authentication. Enable `TRACKER_ACCOUNT_DELETION_ENABLED=true` only after configuring the server-only admin key and verifying delivery of the deletion OTP to the confirmed address.
+
+## Optional email and Google setup
+
+- Enable email/password and **Confirm email**. Configure custom SMTP, a minimum password length of 12, and any additional password checks in Supabase. The app accepts 12 characters minimum and enforces the 72-byte bcrypt limit for new passwords. Existing passwords remain usable for sign-in.
+- Set the exact **Site URL** to `APP_URL`. Allow `APP_URL/auth/callback` and `APP_URL/auth/confirm` in Supabase Redirect URLs, substituting the exact origin. Use separate projects and credentials for development and staging.
+- In **Confirm signup**, use `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=email` as the link. In **Reset password**, use `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=recovery`. Keep the email token expiry at 10 minutes or less for the erasure challenge. Disable SMTP link tracking. Configure the **Magic Link** template to print `{{ .Token }}` as a one-time code, with no sign-in URL.
+- For Google, create a Web application OAuth client and register the callback shown in the Supabase Google provider configuration, typically `https://<project-ref>.supabase.co/auth/v1/callback`. Enable Google in Supabase and enter the client ID and secret there. Include disposable test users in the Google consent configuration if required. Scopes are `openid email profile`. Supabase handles verified identity linking and collisions. The application creates profiles by verified Supabase user ID and performs no client-email-based linking. Classroom consent is a separate future flow.
+- Configure Supabase Auth email-send, per-recipient resend cooldown, token verification and sign-in rate limits. Add hosting-side IP throttling for public auth requests before exposure. The web server uses the publishable key to call Auth and does not forward arbitrary client-provided IP headers. Avoid recording raw Auth callback URLs, email token hashes, code or cookie values in logs and monitoring.
+
+Provider references: [SSR email setup](https://supabase.com/docs/guides/auth/passwords), [email templates](https://supabase.com/docs/guides/auth/auth-email-templates), [identity linking](https://supabase.com/docs/guides/auth/auth-identity-linking), [session revocation](https://supabase.com/docs/guides/auth/sessions).
+
+## Session and account lifecycle
+
+`src/server/supabase.ts` supplies the cookie-scoped student client. The proxy refreshes cookies and can redirect a signed-out workspace request. Pages and APIs independently check `getUser()`, verified email, and the matching live Supabase session row. Restrictive RLS policies apply the same session-row requirement to direct database API requests. JWT expiration is enforced by Supabase. Provider-specific inactivity and maximum lifetime policies may be enforced at refresh rather than immediately. Refresh and hosted sign-out behavior require staging tests.
+
+Login and Google return destinations are restricted to `/app` and its descendants. Signup confirmation uses a short-lived return cookie when available, otherwise `/app`. Email confirmation requires a user click before exchanging the code. Recovery exchanges a single-use provider token and binds the password-reset form to that recovery access token with an HTTP-only cookie for up to 10 minutes. If the access token rotates or the window expires, request another link. Successful reset requests global session revocation and directs the student to sign in. Local logout revokes the current browser session. Other same-origin tabs refresh after a logout notification or when brought to the foreground. Browser storage contains only the time of that notification.
+
+The first verified workspace visit or profile read provisions an account profile using an insert that ignores an existing ID. Incomplete profiles can be edited at any time. Required academic fields are validated on the settings form. Nullable migration fields support existing profiles and partial edits. Default timezone remains Asia/Kolkata, and initial setup asks the user to confirm it. Semester selection is separate from profile edits.
+
+Account deletion requires an authenticated and verified email account, a fresh provider-issued code for that verified address, and explicit DELETE confirmation. The server verifies the code with an isolated publishable client and matches the resulting user ID to the current session before invoking hard deletion. The admin key is used only for this call. The database cascades through academic data and revisions. Deletion is available only after the deletion flag, admin key and email delivery are configured. See the database contract for retention and upstream dependencies.

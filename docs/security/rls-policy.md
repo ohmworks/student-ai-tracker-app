@@ -1,0 +1,13 @@
+# Isolation contract
+
+All eight immediate public tables enable RLS. Authenticated SELECT policies restrict id=auth.uid() for profiles and owner_id=auth.uid() elsewhere. INSERT WITH CHECK and UPDATE USING + WITH CHECK enforce the same owner. Audit grants only SELECT. anon has no table privileges; there is no anonymous demo policy. No authenticated DELETE/TRUNCATE. Defaults do not replace WITH CHECK.
+
+Owner-composite foreign keys enforce student alignment even when a valid foreign UUID is known. The lecture-rule and replacement FKs additionally bind course_id. Attendance FK includes held status and is deferrable so a future atomic correction RPC can safely adjust multiple rows. RLS alone does not enforce same-course relationships; composite constraints do. Reparenting is blocked by trigger.
+
+Migration owner and service role can bypass RLS: never use them in interactive route clients. FORCE RLS is not a substitute for preventing privileged credential use. The private audit trigger is security-definer and its execution is revoked from PUBLIC/anon/authenticated. The accounts migration adds narrowly scoped security-definer RPCs for live sessions, account writes and counters. They use an empty search_path, a fixed operation set and verified JWT ownership. Export is security-invoker. It only writes NEW's owner and does not execute arbitrary SQL or identifiers supplied by clients. Its owner must be a controlled migration role. No client-created function in public/private schemas is allowed.
+
+The accounts migration adds a restrictive live-session policy on each existing private public table. The helper checks only existence of the caller's matching, unexpired Supabase session row. It grants no underlying Auth-table privileges. Both students must be tested with real issued JWTs, including replay after sign-out.
+
+On every migration inspect pg_class.relrowsecurity, pg_policies and grants under the actual Supabase roles. Run tests/database-isolation.sql with ON_ERROR_STOP against a disposable Supabase DB. Confirm real Auth JWT calls as both students as well; database claims simulation does not verify the HTTP/auth layer. Test SELECT, INSERT, UPDATE, DELETE denial, spoofed owner, same-owner wrong course, absent JWT and user deletion. Verify default grants on newly added tables/functions: PostgreSQL functions may default PUBLIC EXECUTE, revoke explicitly before release.
+
+Job credentials and integration ciphertext use a private schema and no client grants. Future status views must be security-invoker and expose only safe fields. Future vector RPC must preserve owner predicate and RLS with tests where B's text has a stronger similarity score than A's; B must still never appear.

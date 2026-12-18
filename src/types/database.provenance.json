@@ -1,0 +1,43 @@
+{
+  "projectRef": "gotlvupmkdlwksgbropj",
+  "generatedAt": "2026-11-16T14:54:40.867Z",
+  "generator": "Supabase Management API /types/typescript?included_schemas=public",
+  "migrations": [
+    {
+      "name": "202611160001_foundation.sql",
+      "sha256": "9d8b4f5fb7333abf6f453722bf9364d4e4a02a0f731f29d930cb1dd5fd09510c"
+    },
+    {
+      "name": "202611160002_accounts.sql",
+      "sha256": "f676e83a5a5e1e4223b1c43259285bd3f113e8340a27b9f03dee65624634aae2"
+    },
+    {
+      "name": "202611160003_onboarding_foundation.sql",
+      "sha256": "b6fdd63314c2b074caaad48e19b36c94556632574b8791da956131a111d9f97a"
+    },
+    {
+      "name": "202611160004_onboarding_publication.sql",
+      "sha256": "989e62a5332202723bedffed24dc131e66701fd63a20f0210591ce8eacf65bee"
+    },
+    {
+      "name": "202611160005_publication_integrity.sql",
+      "sha256": "b15b2a0370ba1736b0d897281b27a60193dea26991c5126900f2b12d79c28b85"
+    },
+    {
+      "name": "202611160006_timetable_attendance.sql",
+      "sha256": "737b9857ff58264c04782bb08577a146ad9932024cca7e35af476e0b931f865f"
+    },
+    {
+      "name": "202611160007_private_documents_jobs.sql",
+      "sha256": "fddae349f549de9ec86fe15e3303273c89c96d6e3b21de55327be0073c87207b"
+    },
+    {
+      "name": "202611160008_study_workspace.sql",
+      "sha256": "30796d6f91ba42c0752413dc04cc8de622a7cf6bc00829de9ea76cc93aa87d77"
+    },
+    {
+      "name": "202611160009_classroom_notifications.sql",
+      "sha256": "ff7369b82dfb8d5ca662373ce188584270eb285f3b85b0ee5dda9b459911ee91"
+    }
+  ]
+}

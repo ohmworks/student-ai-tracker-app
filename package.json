@@ -1,0 +1,51 @@
+{
+  "name": "student-academic-tracker",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "typecheck": "tsc --noEmit",
+    "test": "node --experimental-strip-types --test tests/*.test.ts",
+    "test:db": "node --test tests/database.test.mjs tests/schedule-database.test.mjs tests/study-database.test.mjs",
+    "test:smoke": "node --test tests/smoke.test.mjs",
+    "test:integrations": "node --test tests/provider-runtime.test.mjs tests/study-database.test.mjs",
+    "verify:live": "node scripts/verify-live-integrations.mjs",
+    "test:ui": "node --test tests/onboarding-ui.test.mjs tests/schedule-ui.test.mjs tests/study-ui.test.mjs",
+    "test:hosted": "node --env-file=.env.local scripts/verify-hosted.mjs",
+    "test:hosted:sql": "node --env-file=.env.local scripts/verify-hosted-sql.mjs",
+    "db:types": "node --env-file=.env.local scripts/generate-database-types.mjs",
+    "db:types:local": "node scripts/generate-local-schedule-types.mjs"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.22.0",
+    "@js-temporal/polyfill": "0.5.1",
+    "@napi-rs/canvas": "0.1.100",
+    "@supabase/ssr": "^0.8.0",
+    "@supabase/supabase-js": "^2.80.0",
+    "image-size": "2.1.0",
+    "next": "^16.0.0",
+    "pdfjs-dist": "5.4.624",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "server-only": "^0.0.1",
+    "web-push": "3.6.7",
+    "zod": "^4.0.0"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.5.16",
+    "@tailwindcss/postcss": "^4.0.0",
+    "@types/node": "^22.0.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@types/web-push": "3.6.4",
+    "playwright-core": "^1.65.1",
+    "tailwindcss": "^4.0.0",
+    "typescript": "^5.9.0"
+  }
+}

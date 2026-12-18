@@ -1,0 +1,22 @@
+# Dependencies
+node_modules/
+
+# Next.js and build output
+.next/
+out/
+build/
+dist/
+*.tsbuildinfo
+coverage/
+
+# Environment files: all of them hold secrets except the documented template
+.env*
+!.env.example
+
+# Local tooling, browser profiles, logs and presentation build scratch
+.tooling/
+.presentation-build/
+output/
+*.log
+.DS_Store
+Thumbs.db

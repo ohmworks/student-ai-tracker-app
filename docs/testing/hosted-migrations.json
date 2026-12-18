@@ -1,0 +1,39 @@
+{
+  "projectRef": "gotlvupmkdlwksgbropj",
+  "verifiedOn": "2026-11-16T14:54:41.692Z",
+  "inheritedBaseline": [
+    "202611160001_foundation.sql",
+    "202611160002_accounts.sql"
+  ],
+  "note": "Baseline schema existed before this task without migration ledger entries. API-applied migrations retain their original server-assigned versions; match repository files by name.",
+  "migrations": [
+    {
+      "version": "20261116090246",
+      "name": "202611160003_onboarding_foundation"
+    },
+    {
+      "version": "20261116090808",
+      "name": "202611160004_onboarding_publication"
+    },
+    {
+      "version": "20261116091811",
+      "name": "202611160005_publication_integrity"
+    },
+    {
+      "version": "20261116145406",
+      "name": "202611160006_timetable_attendance"
+    },
+    {
+      "version": "20261116145410",
+      "name": "202611160007_private_documents_jobs"
+    },
+    {
+      "version": "20261116145413",
+      "name": "202611160008_study_workspace"
+    },
+    {
+      "version": "20261116145417",
+      "name": "202611160009_classroom_notifications"
+    }
+  ]
+}
