@@ -4,7 +4,7 @@ import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { z } from 'zod';
 import { appOrigin, parseUsername, passwordProblem, safeReturn } from '../../auth-policy';
-import { openAuthEnabled, signUpEnabled } from '../../server/environment';
+import { emailLinksEnabled, openAuthEnabled, signUpEnabled } from '../../server/environment';
 import { emailForUsername } from '../../server/usernames';
 import { clearAttempts, countAttempt, emailTaken, networkAddress } from '../../server/account-guard';
 import { createStudentClient } from '../../server/supabase';
@@ -23,8 +23,8 @@ export async function authAction(_state: AuthResult, form: FormData): Promise<Au
   try {
     if (!await validActionOrigin()) return { message: 'This request was denied. Reload the page and retry.' };
     const mode = form.get('mode');
-    const open = openAuthEnabled();
-    const allowed = mode === 'login' || mode === 'logout' || (mode === 'register' ? signUpEnabled() : open);
+    const links = emailLinksEnabled();
+    const allowed = mode === 'login' || mode === 'logout' || (mode === 'register' ? signUpEnabled() : mode === 'google' ? openAuthEnabled() : links);
     if (!allowed) return { message: 'This option is turned off. Sign in with your existing account.' };
     const next = safeReturn(form.get('next'));
     const password = form.get('password');
@@ -91,7 +91,7 @@ export async function authAction(_state: AuthResult, form: FormData): Promise<Au
         const person = address.toLowerCase() + '\0' + network;
         if (counted && !await countAttempt('sign_in', person).catch(() => true)) return { message: slowDown };
         const { error } = await db.auth.signInWithPassword({ email: address, password });
-        if (error?.code === 'email_not_confirmed') return { message: open ? 'Check your inbox or request another verification email.' : 'This account’s email is not confirmed yet. Ask the app’s administrator to confirm it.' };
+        if (error?.code === 'email_not_confirmed') return { message: links ? 'Confirm your email first. Use the link we sent, or choose Verify email for a new one.' : 'This account’s email is not confirmed yet. Ask the app’s administrator to confirm it.' };
         if (error?.status === 429) return { message: 'Too many attempts. Wait before trying again.' };
         if (error && (!error.status || error.status >= 500)) return { message: unavailable };
         if (error) return { message: 'Unable to sign in with those details.' };
@@ -133,6 +133,7 @@ export async function authAction(_state: AuthResult, form: FormData): Promise<Au
         if (error?.status === 429) return { message: 'Wait before requesting another email.' };
         if (error && (!error.status || error.status >= 500)) return { message: unavailable };
         if (error && mode === 'register') return { message: 'The account could not be created. Check your details and try again.' };
+        if (mode === 'register' && !signedIn) return { ok: true, message: 'Almost done. Open the link we sent to your email to finish. If it is not there in a few minutes, check spam.' };
         if (!signedIn) return { ok: true, message: 'If this address is eligible, an email will arrive shortly. Wait before requesting another.' };
         destination = next;
       }

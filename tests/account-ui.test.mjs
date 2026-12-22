@@ -7,7 +7,7 @@ import { chromium } from 'playwright-core';
 import { createDatabase, migrate, seedSchedule } from './fixtures/schedule-db.mjs';
 import { localSupabase, samplePassword } from './fixtures/schedule-supabase.mjs';
 
-test('students create an account and sign in with either their username or their email', { timeout: 150000 }, async () => {
+async function run(options, port, check) {
   await access('.next/BUILD_ID');
   const db = await createDatabase();
   let backend, child, browser;
@@ -16,11 +16,12 @@ test('students create an account and sign in with either their username or their
     await migrate(db, 13);
     await seedSchedule(db);
     const workerKey = 'local-worker-key';
-    backend = await localSupabase(db, { workerKey });
-    const origin = 'http://localhost:3423';
-    child = spawn(process.execPath, ['node_modules/next/dist/bin/next', 'start', '--hostname', 'localhost', '--port', '3423'], {
+    backend = await localSupabase(db, { workerKey, confirmEmail: options.confirmEmail });
+    const origin = 'http://localhost:' + port;
+    child = spawn(process.execPath, ['node_modules/next/dist/bin/next', 'start', '--hostname', 'localhost', '--port', String(port)], {
       windowsHide: true, stdio: 'ignore', env: { ...process.env, APP_URL: origin, NEXT_TELEMETRY_DISABLED: '1',
-        TRACKER_OPEN_AUTH: 'false', TRACKER_SIGN_UP: 'true', TRACKER_WORKER_SERVICE_KEY: workerKey, TRACKER_CRON_SECRET: '',
+        TRACKER_OPEN_AUTH: 'false', TRACKER_SIGN_UP: 'true', TRACKER_EMAIL_LINKS: String(!!options.confirmEmail),
+        TRACKER_WORKER_SERVICE_KEY: workerKey, TRACKER_CRON_SECRET: '',
         NEXT_PUBLIC_SUPABASE_URL: 'http://127.0.0.1:' + backend.address().port, NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'local-test' } });
     let ready = false;
     for (let n = 0; n < 60 && !ready; n++) {
@@ -29,7 +30,17 @@ test('students create an account and sign in with either their username or their
     assert.ok(ready);
     browser = await chromium.launch({ headless: true, executablePath: process.env.BROWSER_EXECUTABLE ??
       (process.platform === 'win32' ? 'C:/Program Files/Google/Chrome/Application/chrome.exe' : undefined) });
+    await check({ origin, db, browser, mail: backend.mail });
+  } finally {
+    await browser?.close();
+    child?.kill();
+    backend?.close();
+    await db.close();
+  }
+}
 
+test('students create an account and sign in with either their username or their email', { timeout: 150000 }, () =>
+  run({}, 3423, async ({ origin, db, browser }) => {
     const people = [['om.singh', 'om@gmail.com', 'Blue7river!'],
       ['riya_22', 'riya@college.test', 'k9#mTz2!vQ'], ['Dev7', 'dev+notes@outlook.test', '12-34-56-7a']];
     for (const [username, email, password] of people) {
@@ -91,10 +102,11 @@ test('students create an account and sign in with either their username or their
     // An alias that reaches the same inbox is the same address.
     await attempt('new.person', 'O.M+second@gmail.com', 'An account with this email already exists. Sign in instead.');
     await attempt('new.person', 'new@example.test', /easy to guess/, 'New.person1');
+    const tooLong = 'Toolong7river!'.repeat(5);
     // The browser itself stops a password that breaks the rule, without cutting a longer one short.
-    await page.getByLabel('Password').fill('Toolong7river!');
+    await page.getByLabel('Password').fill(tooLong);
     const field = page.getByLabel('Password');
-    assert.equal(await field.inputValue(), 'Toolong7river!');
+    assert.equal(await field.inputValue(), tooLong);
     assert.equal(await field.evaluate(input => input.checkValidity()), false);
     assert.equal(await page.getByRole('link', { name: 'Forgot password?' }).count(), 0);
 
@@ -102,7 +114,7 @@ test('students create an account and sign in with either their username or their
     const before = await users();
     // The server applies the same rule when a program skips the browser's check.
     await page.locator('form').evaluate(form => { form.noValidate = true; });
-    await attempt('new.person', 'new@example.test', 'Use 10 to 12 characters with a letter, a number and a symbol.', 'Toolong7river!');
+    await attempt('new.person', 'new@example.test', 'Use at most 64 characters.', tooLong);
     // A program that fills in the hidden field gets no account.
     await page.locator('input[name=website]').evaluate(input => { input.value = 'https://spam.example'; });
     await attempt('new.person', 'new@example.test', 'The account could not be created. Check your details and try again.');
@@ -148,10 +160,57 @@ test('students create an account and sign in with either their username or their
     // Other students on the same network are not affected.
     const neighbour = await signIn('om.singh', 'Blue7river!');
     await neighbour.page.waitForURL(url => url.pathname === '/app');
-  } finally {
-    await browser?.close();
-    child?.kill();
-    backend?.close();
-    await db.close();
-  }
-});
+  }));
+
+test('with email confirmation on, only the link in the inbox opens the account', { timeout: 90000 }, () =>
+  run({ confirmEmail: true }, 3424, async ({ origin, browser, mail }) => {
+    const page = await (await browser.newContext()).newPage();
+    const signIn = async password => {
+      await page.goto(origin + '/auth/login');
+      await page.getByRole('textbox', { name: 'Email or username' }).fill('riya_22');
+      await page.getByLabel('Password').fill(password);
+      await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+    };
+    await page.goto(origin + '/auth/register');
+    await page.getByRole('textbox', { name: 'Username' }).fill('riya_22');
+    await page.getByRole('textbox', { name: 'Email' }).fill('riya@college.test');
+    await page.getByLabel('Password').fill('a much longer 7 word passphrase!');
+    await page.getByRole('button', { name: 'Create account' }).click();
+    await page.getByText(/Open the link we sent to your email/).waitFor();
+    assert.equal(mail.length, 1);
+    await signIn('a much longer 7 word passphrase!');
+    await page.getByText(/Confirm your email first/).waitFor();
+    assert.equal(await page.getByRole('button', { name: 'Continue with Google' }).count(), 0);
+
+    // The link works on another device, and only once.
+    const link = origin + '/auth/confirm?type=email&token_hash=' + mail[0].token;
+    const phone = await (await browser.newContext()).newPage();
+    await phone.goto(link);
+    assert.equal(mail.length, 1); // Mail scanners that only open the page do not use it up.
+    await phone.getByRole('button', { name: 'Continue' }).click();
+    await phone.waitForURL(url => url.pathname === '/app');
+    await page.goto(link);
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await page.getByText('This link is invalid or has expired. Request a new email.').waitFor();
+    await signIn('a much longer 7 word passphrase!');
+    await page.waitForURL(url => url.pathname === '/app');
+
+    const locked = await (await browser.newContext()).newPage();
+    await locked.goto(origin + '/auth/login');
+    await locked.getByRole('link', { name: 'Forgot password?' }).click();
+    await locked.waitForURL(/\/auth\/forgot/);
+    await locked.getByRole('textbox', { name: 'Email' }).fill('riya@college.test');
+    await locked.getByRole('button', { name: 'Send reset link' }).click();
+    await locked.getByText(/an email will arrive shortly/).waitFor();
+    await locked.goto(origin + '/auth/confirm?type=recovery&token_hash=' + mail[0].token);
+    await locked.getByRole('button', { name: 'Continue' }).click();
+    await locked.waitForURL(/\/auth\/reset/);
+    await locked.getByLabel('Password', { exact: true }).fill('Fresh8start?');
+    await locked.getByLabel('Confirm password').fill('Fresh8start?');
+    await locked.getByRole('button', { name: 'Update password' }).click();
+    await locked.waitForURL(/notice=reset/);
+    await locked.getByRole('textbox', { name: 'Email or username' }).fill('riya_22');
+    await locked.getByLabel('Password').fill('Fresh8start?');
+    await locked.getByRole('button', { name: 'Sign in', exact: true }).click();
+    await locked.waitForURL(url => url.pathname === '/app');
+  }));

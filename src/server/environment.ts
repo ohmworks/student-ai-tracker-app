@@ -13,7 +13,12 @@ export function signUpEnabled() {
   return process.env.TRACKER_SIGN_UP !== 'false';
 }
 
-/** Email links (verification, password recovery) and Google sign-in, which need extra setup in Supabase. */
+/** Email confirmation and password recovery. Needs an email sender in Supabase: docs/setup/supabase-and-email.md */
+export function emailLinksEnabled() {
+  return process.env.TRACKER_EMAIL_LINKS === 'true' || openAuthEnabled();
+}
+
+/** Everything above plus Google sign-in, which needs its own provider setup. */
 export function openAuthEnabled() {
   return process.env.TRACKER_OPEN_AUTH === 'true';
 }

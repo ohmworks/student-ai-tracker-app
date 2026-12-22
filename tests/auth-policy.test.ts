@@ -21,11 +21,13 @@ test('normalizes usernames and refuses anything that could be an email or a path
   }
 });
 
-test('new passwords need 10 to 12 characters with a letter, a number and a symbol', () => {
-  for (const value of ['Blue7river!', 'k9#mTz2!vQ', '12-34-56-7a']) assert.equal(passwordProblem(value), null);
-  for (const value of ['Sh0rt!pas', 'Toolong7river!', 'Blueriver7x', 'Blue-river-', '1234567-90', 'Blue7 river', '', null]) {
-    assert.match(String(passwordProblem(value)), /Use 10 to 12 characters/);
+test('new passwords need 10 to 64 characters with a letter, a number and a symbol', () => {
+  for (const value of ['Blue7river!', 'k9#mTz2!vQ', '12-34-56-7a', 'a7!' + 'x'.repeat(61)]) assert.equal(passwordProblem(value), null);
+  for (const value of ['Sh0rt!pas', 'Blueriver7x', 'Blue-river-', '1234567-90', 'Blue7 river', '', null]) {
+    assert.match(String(passwordProblem(value)), /Use at least 10 characters/);
   }
+  assert.match(String(passwordProblem('a7!' + 'x'.repeat(62))), /at most 64/);
+  assert.match(String(passwordProblem('a7!' + 'é'.repeat(40))), /too long/);
   assert.match(String(passwordProblem('Password1!')), /easy to guess/);
   assert.match(String(passwordProblem('om.singh7!', 'om.singh')), /easy to guess/);
 });

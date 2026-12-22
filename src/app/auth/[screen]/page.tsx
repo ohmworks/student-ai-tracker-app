@@ -2,7 +2,7 @@ import { notFound, redirect } from 'next/navigation';
 import { safeReturn } from '../../../auth-policy';
 import { authenticatedStudent } from '../../../server/auth';
 import { recoveryClient } from '../../../server/auth-flow';
-import { openAuthEnabled, signUpEnabled } from '../../../server/environment';
+import { emailLinksEnabled, openAuthEnabled, signUpEnabled } from '../../../server/environment';
 import { AuthForm } from '../auth-form';
 import { SessionEnded } from '../../app/session-watch';
 import { EntryFrame } from '../../cover/entry';
@@ -28,8 +28,9 @@ export default async function AuthPage({ params, searchParams }: {
   const query = await searchParams;
   const next = safeReturn(query.next);
   const open = openAuthEnabled();
+  const links = emailLinksEnabled();
   const signUp = signUpEnabled();
-  if (screen!=='login' && !(screen==='register' ? signUp : open)) redirect('/auth/login?next='+encodeURIComponent(next));
+  if (screen!=='login' && !(screen==='register' ? signUp : links)) redirect('/auth/login?next='+encodeURIComponent(next));
   if (screen==='login' || screen==='register') {
     const student = await authenticatedStudent().catch(()=>null);
     if (student) redirect(next);
@@ -49,8 +50,8 @@ export default async function AuthPage({ params, searchParams }: {
         type={typeof query.type==='string' ? query.type : undefined} />
       : <p role="alert">This link is invalid or has expired. Request a new email below.</p>}
     {open && screen==='login' && <AuthForm mode="google" next={next} />}
-    {(open || signUp) && <nav aria-label="Account help" className="account-nav">
-      {Object.entries({login:'Sign in',register:'Create an account',resend:'Verify email',forgot:'Forgot password?'}).filter(([key])=>key!==screen && (key==='login' || (key==='register' ? signUp : open)))
+    {(links || signUp) && <nav aria-label="Account help" className="account-nav">
+      {Object.entries({login:'Sign in',register:'Create an account',resend:'Verify email',forgot:'Forgot password?'}).filter(([key])=>key!==screen && (key==='login' || (key==='register' ? signUp : links)))
         .map(([key,label])=><EntryLink key={key} href={'/auth/'+key+'?next='+encodeURIComponent(next)}>{label}</EntryLink>)}
     </nav>}
   </EntryFrame>;

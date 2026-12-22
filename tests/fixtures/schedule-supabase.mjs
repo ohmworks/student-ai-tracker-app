@@ -34,10 +34,13 @@ const studyProcedures = {
   block_b_answer:['student','turn','answer_text','references_used'], block_b_inbox_view:[],
   block_b_inbox_manage:['input'], block_b_classroom_view:[],
 };
-export async function localSupabase(db, { workerKey } = {}) {
+export async function localSupabase(db, { workerKey, confirmEmail = false } = {}) {
   let waitForDb = Promise.resolve();
   const activeTokens = new Map();
   const accounts = new Map(Object.entries(fixtureUsers).map(([email,id])=>[email,{id,password:samplePassword}]));
+  // With confirmEmail on, links that Supabase would email are collected here instead.
+  const mail = [];
+  const sendLink = (email,type) => mail.push({ email,type,token:randomUUID().replaceAll('-','') });
   const emailFor = id => [...accounts].find(([,account])=>account.id===id)?.[0];
   const issue = id => {
     const issued = access(id);
@@ -59,10 +62,24 @@ export async function localSupabase(db, { workerKey } = {}) {
       const input = await body();
       const account = accounts.get(input.email);
       if (!account || input.password!==account.password) return send({code:'invalid_credentials',message:'Invalid credentials'},400);
+      if (account.unconfirmed) return send({code:400,error_code:'email_not_confirmed',msg:'Email not confirmed'},400);
+      return send(issue(account.id));
+    }
+    if (url.pathname==='/auth/v1/recover' || url.pathname==='/auth/v1/resend') {
+      const input = await body();
+      if (accounts.has(input.email)) sendLink(input.email,url.pathname.endsWith('recover') ? 'recovery' : 'email');
+      return send({});
+    }
+    if (url.pathname==='/auth/v1/verify') {
+      const input = await body();
+      const index = mail.findIndex(item=>item.token===input.token_hash && item.type===input.type);
+      if (index<0) return send({code:403,error_code:'otp_expired',msg:'Email link is invalid or has expired'},403);
+      const account = accounts.get(mail.splice(index,1)[0].email);
+      account.unconfirmed = false;
       return send(issue(account.id));
     }
     if (url.pathname==='/auth/v1/signup') {
-      // Mirrors Supabase with email confirmation off: the new account gets a session at once.
+      // As in Supabase, the new account gets a session at once unless its email must be confirmed.
       const input = await body();
       if (accounts.has(input.email)) return send({code:422,error_code:'user_already_exists',msg:'User already registered'},422);
       const id = randomUUID();
@@ -72,12 +89,15 @@ export async function localSupabase(db, { workerKey } = {}) {
       }));
       waitForDb = created.catch(()=>{});
       try { await created; } catch { return send({code:'unexpected_failure',message:'Database error saving new user'},500); }
-      accounts.set(input.email,{id,password:input.password});
-      return send(issue(id));
+      accounts.set(input.email,{id,password:input.password,unconfirmed:confirmEmail});
+      if (!confirmEmail) return send(issue(id));
+      sendLink(input.email,'email');
+      return send({ ...user(id,input.email),email_confirmed_at:null });
     }
     const actor = activeTokens.get(request.headers.authorization);
     const worker = workerKey && request.headers.authorization === 'Bearer '+workerKey;
     if (!actor && !worker) return send({code:'bad_jwt',message:'No browser fixture session'},401);
+    if (url.pathname==='/auth/v1/user' && request.method==='PUT') accounts.get(emailFor(actor)).password = (await body()).password;
     if (url.pathname==='/auth/v1/user') return send(user(actor,emailFor(actor)));
     if (url.pathname==='/auth/v1/logout') { activeTokens.delete(request.headers.authorization); response.writeHead(204); return response.end(); }
     const [kind, name] = url.pathname.slice('/rest/v1/'.length).split('/');
@@ -140,5 +160,6 @@ export async function localSupabase(db, { workerKey } = {}) {
     await result;
   });
   await new Promise(resolve=>backend.listen(0,'127.0.0.1',resolve));
+  backend.mail = mail;
   return backend;
 }

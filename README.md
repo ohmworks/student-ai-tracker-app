@@ -4,6 +4,8 @@ A private web app for college students to manage a semester: timetable, attendan
 
 ## Set up in 10 minutes
 
+Restoring the original project, or want email confirmation? Follow the click-by-click guide: [Supabase and email](docs/setup/supabase-and-email.md).
+
 You need Node 22.18 or later and a [Supabase](https://supabase.com) account.
 
 **1. Install**
@@ -32,13 +34,13 @@ Already have the project's original database? Do not run them all again. See [Ex
 
 **3. Allow sign-up**
 
-In Supabase, open Authentication → Sign In / Providers. Keep the email provider and new sign-ups on, and turn **Confirm email** off. Students can then choose Create an account and start straight away, with any email address. Because the address is not checked, someone can register an address that is not theirs; turn Confirm email back on once you have an email sender and `TRACKER_OPEN_AUTH=true`.
+In Supabase, open Authentication → Sign In / Providers. Keep the email provider and new sign-ups on, and turn **Confirm email** off. Students can then choose Create an account and start straight away, with any email address. Because the address is not checked, someone can register an address that is not theirs; to prevent that, set up [email confirmation](docs/setup/supabase-and-email.md#part-b-email-confirmation).
 
 Usernames need `TRACKER_WORKER_SERVICE_KEY`, because only the server may match a username to an email address.
 
 For a private deployment, set `TRACKER_SIGN_UP=false`, turn off new sign-ups in Supabase, and add accounts yourself under Authentication → Users → Add user with the email confirmed automatically. Those accounts have no username and sign in with their email.
 
-Without email links there is no Forgot password page. To help a student who is locked out, set a new password for them in Supabase.
+Forgot password appears once email confirmation is set up. Until then, to help a student who is locked out, set a new password for them in Supabase.
 
 **4. Fill in the settings**
 
@@ -171,7 +173,7 @@ Commit any changes `git status` lists before pushing, then open a pull request i
 
 ## Account security
 
-- **Passwords** are 10 to 12 characters with a letter, a number and a symbol. The rule is in `src/auth-policy.ts` and applies to new passwords only. In Supabase, set the minimum length to 10 and require letters and digits, so the two agree. Supabase stores a one-way hash, never the password.
+- **Passwords** are 10 to 64 characters with a letter, a number and a symbol. The rule is in `src/auth-policy.ts` and applies to new passwords only. In Supabase, set the minimum length to 10 and require letters and digits, so the two agree. Supabase stores a one-way hash, never the password.
 - **One account per mailbox.** Aliases such as `name+2@example.com`, or added dots in a Gmail address, count as the same address.
 - **Attempt limits**, kept in the database: 10 sign-in tries per account and network in 15 minutes, 200 per network in 15 minutes, 30 new accounts per network in an hour. They are set in migration 013 and need `TRACKER_WORKER_SERVICE_KEY`. They rely on the host's proxy setting `X-Forwarded-For`, as Vercel does. Supabase has its own limits too, and sees every student as coming from the app's server, so raise its sign-in limit under Authentication → Rate Limits before a whole class joins at once.
 - **Other websites** cannot submit the forms or show the app in a frame.
@@ -209,7 +211,7 @@ node --env-file=.env.local scripts/reset-account-data.mjs --email <email>
 
 That only prints row counts. Add `--execute` to delete the rows. The sign-in and profile are kept.
 
-**Optional account features.** `TRACKER_OPEN_AUTH=true` adds email verification, password recovery and Google sign-in. Account deletion needs `TRACKER_ACCOUNT_DELETION_ENABLED=true`, `SUPABASE_ACCOUNT_ADMIN_KEY` and working email codes. Set up both in Supabase first, as described in [authentication](docs/contracts/authentication.md).
+**Optional account features.** `TRACKER_EMAIL_LINKS=true` adds email confirmation and password recovery. `TRACKER_OPEN_AUTH=true` adds those and Google sign-in. Account deletion needs `TRACKER_ACCOUNT_DELETION_ENABLED=true`, `SUPABASE_ACCOUNT_ADMIN_KEY` and working email codes. Set up both in Supabase first, as described in [authentication](docs/contracts/authentication.md).
 
 **Hosted checks.** `npm run test:hosted` and `npm run test:hosted:sql` run against a real Supabase project. Use disposable accounts and data. They need `SUPABASE_ACCESS_TOKEN`, and the first also needs `TEST_EMAIL_A` and `TEST_PASSWORD_A`.
 
