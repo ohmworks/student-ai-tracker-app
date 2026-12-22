@@ -11,7 +11,7 @@ The following inventory records the foundation delivery. Block 2 changes follow 
 | package-lock.json | Reproducible resolved dependency graph |
 | tsconfig.json | Strict TypeScript and Next.js configuration |
 | next-env.d.ts | Next.js type references |
-| postcss.config.mjs | Tailwind v4 processing |
+| postcss.config.mjs | Tailwind v4 processing (removed December 2026 with Tailwind) |
 | .github/workflows/ci.yml | Automated tests, build and audit; remote CI not executed |
 | src/domain/attendance.ts | Deterministic counts, coverage, bounds and forecasts |
 | src/contracts/schemas.ts | Strict API/AI validation and derived shared types |

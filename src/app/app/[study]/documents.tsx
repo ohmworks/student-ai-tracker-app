@@ -19,19 +19,20 @@ const codes: Record<string,string> = {
   lease_expired:'Processing was interrupted. Retry when the worker is available.',
 };
 
-function Original({ file }: { file:DocumentRecord }) {
+function Original({ file,children }: { file:DocumentRecord; children:ReactNode }) {
   const [preview,setPreview] = useState(false);
   const [page,setPage] = useState(1);
   const [failed,setFailed] = useState(false);
   const pdf = file.mime==='application/pdf';
   function turn(next:number) { setPage(next); setFailed(false); }
-  return <div className="study-original">
+  return <>
     <div className="study-actions"><a href={original(file.id)}>Download original</a>
-      <button type="button" aria-expanded={preview} onClick={()=>setPreview(value=>!value)}>{preview?'Hide original':'Preview original'}</button></div>
-    {preview && <div className="study-stack">
+      <button type="button" className="plain" aria-expanded={preview} onClick={()=>setPreview(value=>!value)}>{preview?'Hide original':'Preview original'}</button>
+      {children}</div>
+    {preview && <div className="study-original">
       {pdf&&file.pages>1&&<div className="study-actions">
         <button type="button" disabled={page===1} onClick={()=>turn(page-1)}>Previous page</button>
-        <span>Page {page} of {file.pages}</span>
+        <span className="hint">Page {page} of {file.pages}</span>
         <button type="button" disabled={page===file.pages} onClick={()=>turn(page+1)}>Next page</button>
       </div>}
       {failed ? <p role="status">Preview unavailable. Download the original above.</p> :
@@ -39,7 +40,7 @@ function Original({ file }: { file:DocumentRecord }) {
         <img alt={'Original: '+file.filename+(pdf?' · page '+page:'')} src={original(file.id)+'?preview=1&page='+page}
           onError={()=>setFailed(true)} />}
     </div>}
-  </div>;
+  </>;
 }
 export function Documents({ title,semester,course,kind,enabled,documents,render }: {
   title:string; semester:string; course?:string; kind:'notes'|'timetable'; enabled:boolean; documents:DocumentRecord[];
@@ -76,26 +77,25 @@ export function Documents({ title,semester,course,kind,enabled,documents,render 
     finally {setBusy(false);}
   }
   return <section className="card study-stack">
-    <h2>{title}</h2>
-    {enabled ? <form className="study-form" onSubmit={upload}>
-      <label>PDF, JPG or PNG (3 MiB, 15 PDF pages)<input type="file" name="document" accept="application/pdf,image/png,image/jpeg" required /></label>
-      <div className="study-actions"><button className="primary" disabled={busy}>Upload {kind==='notes'?'notes':'timetable'}</button></div>
+    <div className="section-heading"><h2>{title}</h2></div>
+    {enabled ? <form className="study-stack" onSubmit={upload}>
+      <label className="study-field">PDF, JPG or PNG (3 MiB, 15 PDF pages)<input type="file" name="document" accept="application/pdf,image/png,image/jpeg" required /></label>
+      <div className="study-actions"><button className={kind==='timetable'?'primary':undefined} disabled={busy}>Upload {kind==='notes'?'notes':'timetable'}</button></div>
     </form> : <p>Uploads require the document worker to be configured.</p>}
-    <p role="status">{status}</p>
+    <p className="study-status" role="status">{status}</p>
     {documents.map(file=><article className="study-document" key={file.id}>
-      <div className="section-heading"><h3>{file.filename}</h3><Badge tone={file.state==='failed'?'warning':file.state==='ready'?'positive':'neutral'}>
+      <div className="study-document-title"><h3>{file.filename}</h3><Badge tone={file.state==='failed'?'warning':file.state==='ready'?'positive':'neutral'}>
         {file.activated_at?'Activated':file.state==='queued'?'Processing':file.state==='failed'?'Needs attention':'Ready'}</Badge></div>
       {file.error_code&&<p role="status">{codes[file.error_code] ?? 'The document needs attention.'}</p>}
-      {file.state==='ready'&&kind==='notes'&&<p>{file.indexed_pages ?? file.pages} pages indexed.
+      {file.state==='ready'&&kind==='notes'&&<p className="hint">{file.indexed_pages ?? file.pages} {(file.indexed_pages ?? file.pages)===1?'page':'pages'} indexed.
         {' '+(file.warning ?? '')}</p>}
-      <Original file={file} />
-      <div className="study-actions">
-        {file.state==='failed'&&enabled&&<button type="button" disabled={busy} onClick={()=>change(file,'retry')}>Retry processing</button>}
-        <button type="button" disabled={busy} onClick={()=>change(file,'delete')}>Remove file</button>
-      </div>
+      <Original file={file}>
+        {file.state==='failed'&&enabled&&<button type="button" className="plain" disabled={busy} onClick={()=>change(file,'retry')}>Retry processing</button>}
+        <button type="button" className="plain" disabled={busy} onClick={()=>change(file,'delete')}>Remove file</button>
+      </Original>
       {render?.(file)}
     </article>)}
-    {queued&&<button type="button" onClick={()=>router.refresh()}>Refresh processing status</button>}
+    {queued&&<div className="study-actions"><button type="button" onClick={()=>router.refresh()}>Refresh processing status</button></div>}
   </section>;
 }
 function Review({ file,courses,semester,first,last,batch }: {
@@ -121,22 +121,23 @@ function Review({ file,courses,semester,first,last,batch }: {
     finally {setPending(false);}
   }
   if (first>last) return <p>This semester has ended. Choose an active semester to schedule classes.</p>;
-  return <form className="study-stack" onSubmit={activate}>
+  return <form className="study-stack study-review" onSubmit={activate}>
     <h3>Review extracted classes</h3>
-    {file.extraction?.warning&&<p className="notice">{file.extraction.warning}</p>}
+    {file.extraction?.warning&&<p className="notice study-notice caution">{file.extraction.warning}</p>}
     {batch&&<p>Semester lab batch is <strong>{batch}</strong>. Check which rows apply to you.</p>}
-    <label>Effective from<input type="date" name="effective" min={first} max={last} defaultValue={first} required /></label>
+    <label className="study-field short">Effective from<input type="date" name="effective" min={first} max={last} defaultValue={first} required /></label>
     {rows.map((row,index)=>{
       const course = matchSubject(row.subject,courses);
       const mismatch = batch && row.batch && batch.toLowerCase()!==row.batch.toLowerCase();
-      return <fieldset className="study-form study-fieldset" key={row.key}><legend>Class {index+1}{row.subject?' · '+row.subject:''}</legend>
-        <div className="study-wide">
-          {!course&&<p>Check the subject match.</p>}
-          {(!row.local_start||!row.local_end||row.local_start>=row.local_end)&&<p>Check the extracted start and end times.</p>}
-          {!row.batch&&<p>Confirm whether this class applies to a specific batch.</p>}
-          {mismatch&&<p>Extracted batch differs from your semester batch.</p>}
-          {row.issues.length>0&&<ul>{row.issues.map((issue,index)=><li key={index}>{issue}</li>)}</ul>}
-        </div>
+      const checks = [
+        !course&&'Check the subject match',
+        (!row.local_start||!row.local_end||row.local_start>=row.local_end)&&'Check the extracted start and end times',
+        !row.batch&&'Confirm whether this class applies to a specific batch',
+        mismatch&&'Extracted batch differs from your semester batch',
+        ...row.issues,
+      ].filter(Boolean);
+      return <fieldset className="study-form study-fieldset thirds" key={row.key}><legend>Class {index+1}{row.subject?' · '+row.subject:''}</legend>
+        {checks.length>0&&<ul className="study-checks study-wide">{checks.map((check,index)=><li key={index}>{check}</li>)}</ul>}
         <label>Subject<select name={row.key+'-course'} defaultValue={course} required><option value="">Choose a subject</option>
           {courses.map(item=><option key={item.id} value={item.id}>{item.code} · {item.name}</option>)}</select></label>
         <label>Weekday<select name={row.key+'-weekday'} defaultValue={row.weekday ?? ''} required><option value="">Choose a day</option>
@@ -149,14 +150,14 @@ function Review({ file,courses,semester,first,last,batch }: {
         <label>Room<input name={row.key+'-room'} maxLength={120} defaultValue={row.room ?? ''} /></label>
         <label>Periods<input name={row.key+'-periods'} type="number" min="1" max="24" defaultValue="1" required /></label>
         <label>Recurrence<select name={row.key+'-cadence'}><option value="1">Every week</option><option value="2">Alternating weeks</option></select></label>
-        <div className="study-actions"><button type="button" onClick={()=>setRows(items=>items.filter(item=>item.key!==row.key))}>Remove class</button></div>
+        <div className="study-wide study-actions"><button type="button" className="plain" onClick={()=>setRows(items=>items.filter(item=>item.key!==row.key))}>Remove class</button></div>
       </fieldset>;
     })}
     <div className="study-actions"><button type="button" disabled={rows.length===25} onClick={()=>setRows(items=>[...items,
       {key:crypto.randomUUID(),subject:'',weekday:null,local_start:null,local_end:null,lecture_type:null,batch:null,room:null,issues:[]}])}>Add another row</button></div>
     {rows.length>0&&<><label className="study-check"><input type="checkbox" required /> I reviewed these classes and want to add them to the timetable.</label>
       <div className="study-actions"><button className="primary" disabled={pending}>Activate timetable</button></div></>}
-    <p role="status">{status}</p>
+    <p className="study-status" role="status">{status}</p>
   </form>;
 }
 export function TimetableImport({ semester,courses,documents,enabled,first,last,batch }: {
@@ -166,6 +167,6 @@ export function TimetableImport({ semester,courses,documents,enabled,first,last,
     <Documents title="Upload timetable" kind="timetable" semester={semester} enabled={enabled} documents={documents}
       render={file=>file.state==='ready' && !file.activated_at && <Review file={file} courses={courses} semester={semester}
         first={first} last={last} batch={batch} />} />
-    <Link className="button secondary" href={academicLink('/app/timetable',semester)}>Open manual timetable</Link>
+    <p className="study-after"><Link href={academicLink('/app/timetable',semester)}>Open manual timetable</Link></p>
   </div>;
 }

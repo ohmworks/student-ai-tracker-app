@@ -3,7 +3,7 @@
 import { useRouter } from 'next/navigation';
 import { useState, type FormEvent } from 'react';
 import type { SourceReference, TutorTurn } from '../../../contracts/study';
-import { Badge } from '../ui';
+import { Badge, Empty } from '../ui';
 import { uploadDocument } from '../study-client';
 
 type AnswerEvent = { delta?:string; sources?:SourceReference[]; grounded?:boolean; error?:string; done?:boolean };
@@ -13,13 +13,13 @@ function Answer({ answer, grounded, sources }: { answer:string; grounded:boolean
       {grounded ? sources.length?'From your notes':'Notes didn’t contain enough evidence' : 'General explanation'}
     </Badge>
     <p className="study-answer">{answer}</p>
-    {sources.length>0&&<ol aria-label="Document references">{sources.map(ref=><li key={ref.id+':'+ref.page}>
+    {sources.length>0&&<ol className="study-sources" aria-label="Document references">{sources.map(ref=><li key={ref.id+':'+ref.page}>
       <a href={'/api/v1/study/documents/'+ref.id+'?preview=1&page='+ref.page} target="_blank" rel="noreferrer">{ref.name} · page {ref.page}</a></li>)}</ol>}
   </>;
 }
 
-export function Tutor({ semester, course, enabled, uploads, turns }: {
-  semester:string; course:string; enabled:boolean; uploads:boolean; turns:TutorTurn[];
+export function Tutor({ semester, course, enabled, uploads, provider, turns }: {
+  semester:string; course:string; enabled:boolean; uploads:boolean; provider:{ name:string; model:string }|null; turns:TutorTurn[];
 }) {
   const router = useRouter();
   const [pending,setPending] = useState(false);
@@ -75,18 +75,19 @@ export function Tutor({ semester, course, enabled, uploads, turns }: {
     finally {setPending(false);setStreaming('');}
   }
   return <section className="card study-stack">
-    <h2>Subject chat</h2>
-    {turns.length===0&&!current&&<p>Your questions and answers will appear here.</p>}
+    <div className="section-heading"><h2>Subject chat</h2>
+      {enabled&&provider&&<p className="hint study-provider">Answers from <strong>{provider.name}</strong> <span className="mono">{provider.model}</span></p>}</div>
+    {enabled&&turns.length===0&&!current&&!streaming&&<Empty title="No questions yet">Your questions and answers will appear here</Empty>}
     {turns.map(turn=><article className="study-turn" key={turn.id}>
       <h3>{turn.question}</h3>
       {turn.state==='ready'&&turn.answer?<Answer answer={turn.answer} grounded={turn.grounded} sources={turn.sources} />:
-        <p>{turn.state==='failed'?'The answer was interrupted. You can ask again.':'Awaiting an answer.'}</p>}
+        <p>{turn.state==='failed'?'The answer was interrupted. You can ask again.':'Awaiting an answer'}</p>}
     </article>)}
     {current&&!turns.some(turn=>turn.id===current.id)&&<article className="study-turn">
       <h3>{current.question}</h3><Answer {...current} />
     </article>}
     {streaming&&<div className="study-turn"><Badge>General explanation</Badge><p className="study-answer">{streaming}</p></div>}
-    {enabled ? <form className="study-form" onSubmit={ask}>
+    {enabled ? <form className="study-form study-ask" onSubmit={ask}>
       <label className="study-wide">Your question<textarea value={text} onChange={event=>setText(event.target.value)}
         maxLength={3000} required rows={3} /></label>
       <label>Answer mode<select name="mode" defaultValue="steps"><option value="steps">Step by step</option>
@@ -94,8 +95,8 @@ export function Tutor({ semester, course, enabled, uploads, turns }: {
       <label>Use material<select name="evidence" defaultValue="notes"><option value="notes">Use my subject notes</option>
         <option value="general">General explanation</option></select></label>
       {uploads&&<label className="study-wide">Question image (optional)<input name="image" type="file" accept="image/jpeg,image/png" /></label>}
-      <div className="study-actions"><button className="primary" disabled={pending}>Ask tutor</button></div>
-    </form> : <p>The AI tutor requires server AI and worker settings. Ask the app administrator to configure both and restart the app. You can still manage existing subject notes.</p>}
-    <p role="status">{status}</p>
+      <div className="study-wide study-actions"><button className="primary" disabled={pending}>Ask tutor</button></div>
+    </form> : <p className="notice info study-notice">The AI tutor requires server AI and worker settings. Ask the app administrator to configure both and restart the app. You can still manage existing subject notes.</p>}
+    <p className="study-status" role="status">{status}</p>
   </section>;
 }

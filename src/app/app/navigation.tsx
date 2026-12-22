@@ -5,7 +5,7 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { AuthForm } from '../auth/auth-form';
 import { SessionWatch } from './session-watch';
-import { Icon, type IconName } from './icons';
+import { BrandMark, Icon, type IconName } from './icons';
 
 type Destination = { href: string; label: string; icon: IconName; scoped?: boolean };
 const sections: { title: string; items: Destination[] }[] = [
@@ -87,6 +87,7 @@ export function Navigation({ children, name, email, semesters = [], activeSemest
   const [collapsed, setCollapsed] = useState(false);
   const { theme, resolved, choose } = useTheme();
   const menu = useRef<HTMLDetailsElement>(null);
+  const navRef = useRef<HTMLElement>(null);
   const [section, page] = locate(pathname);
   const semester = semesters.find(item => item.id===(id ?? activeSemester)) ?? semesters.find(item => item.id===activeSemester) ?? semesters[0];
 
@@ -103,6 +104,13 @@ export function Navigation({ children, name, email, semesters = [], activeSemest
     return () => { document.removeEventListener('click', outside); document.removeEventListener('keydown', escape); };
   }, []);
   useEffect(() => { if (menu.current) menu.current.open = false; }, [pathname]);
+  // On the mobile bottom bar the destinations scroll sideways: keep the current one in view.
+  useEffect(() => {
+    const nav = navRef.current;
+    const active = nav?.querySelector<HTMLElement>('a[aria-current]');
+    if (!nav || !active || nav.scrollWidth<=nav.clientWidth) return;
+    nav.scrollTo({ left: Math.max(0, active.offsetLeft-(nav.clientWidth-active.offsetWidth)/2) });
+  }, [pathname]);
 
   function toggleSidebar() {
     const next = !collapsed;
@@ -117,11 +125,11 @@ export function Navigation({ children, name, email, semesters = [], activeSemest
     <aside className="sidebar" aria-label="Sidebar">
       <div className="sidebar-head">
         <Link href={'/app'+query} className="brand" aria-label="Student Tracker home">
-          <span className="brand-mark" aria-hidden="true"><Icon name="spark" size={18} /></span>
-          <span className="brand-text">Student Tracker<small>Academic workspace</small></span>
+          <BrandMark />
+          <span className="brand-text">Student Tracker</span>
         </Link>
       </div>
-      <nav aria-label="Workspace" className="primary-nav">
+      <nav aria-label="Workspace" className="primary-nav" ref={navRef}>
         {sections.map(group => <div className="nav-group" key={group.title} role="group" aria-labelledby={'nav-'+group.title}>
           <p className="nav-section" id={'nav-'+group.title}>{group.title}</p>
           <ul>{group.items.map(item => <li key={item.href}>
@@ -134,19 +142,19 @@ export function Navigation({ children, name, email, semesters = [], activeSemest
       <div className="sidebar-foot">
         <button type="button" className="sidebar-toggle" onClick={toggleSidebar} aria-expanded={!collapsed}
           aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}>
-          <Icon name="collapse" /><span className="nav-label" aria-hidden="true">Collapse</span>
+          <span className="nav-icon" aria-hidden="true"><Icon name="collapse" /></span><span className="nav-label" aria-hidden="true">Collapse</span>
         </button>
       </div>
     </aside>
     <div className="workspace-body">
       <header className="topbar">
         <Link href={'/app'+query} className="brand topbar-brand" aria-label="Student Tracker home" tabIndex={-1}>
-          <span className="brand-mark" aria-hidden="true"><Icon name="spark" size={18} /></span>
+          <BrandMark />
         </Link>
         <div className="topbar-context">
-          <p className="crumbs"><span>{section}</span><Icon name="chevron" size={14} /><span className="crumb-current">{page}</span></p>
-          {semester && <p className="semester-chip" title={semester.name}><span className="live-dot" aria-hidden="true" />
-            <span className="sr-only">Semester: </span>{semester.name}</p>}
+          <p className="crumbs"><span className="crumb-section">{section}</span><span className="crumb-sep" aria-hidden="true">/</span>
+            <span className="crumb-current">{page}</span></p>
+          {semester && <p className="semester-chip" title={semester.name}><span className="sr-only">Semester: </span>{semester.name}</p>}
         </div>
         <div className="topbar-actions">
           <button type="button" className="icon-button" onClick={() => choose(resolved==='dark' ? 'light' : 'dark')}
@@ -162,7 +170,7 @@ export function Navigation({ children, name, email, semesters = [], activeSemest
               <div className="identity"><span className="avatar" aria-hidden="true">{initial}</span>
                 <div><strong>{name}</strong>{email && <small>{email}</small>}</div></div>
               <div className="menu-block" role="group" aria-label="Color theme">
-                <small>Theme</small>
+                <p className="menu-label">Theme</p>
                 <div className="theme-choices">{(['light','dark','system'] as const).map(option =>
                   <button key={option} type="button" aria-pressed={theme===option} onClick={() => choose(option)}>
                     <Icon name={option==='light' ? 'sun' : option==='dark' ? 'moon' : 'monitor'} size={16} />

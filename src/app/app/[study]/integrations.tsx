@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback,useEffect,useMemo,useRef,useState,type FormEvent } from 'react';
 import { classroomMappingLimit,matchClassroomCourse,type Classroom,type Inbox } from '../../../contracts/study';
-import { Badge } from '../ui';
+import { Badge, Empty } from '../ui';
 import { formText,studyFetch } from '../study-client';
 import type { SubjectChoice } from './tasks';
 
@@ -35,10 +35,11 @@ const stale = 30*60*1000;
 const ago = (value:string) => {
   const minutes = Math.round((Date.now()-Date.parse(value))/60000);
   return minutes<1 ? 'just now' : minutes<60 ? minutes+' min ago' : minutes<1440 ? Math.round(minutes/60)+' h ago'
-    : new Intl.DateTimeFormat(undefined,{dateStyle:'medium',timeStyle:'short'}).format(new Date(value));
+    : new Intl.DateTimeFormat(undefined,{dateStyle:'medium',timeStyle:'short',hourCycle:'h23'}).format(new Date(value));
 };
 const due = (value:string|null) => value ? new Intl.DateTimeFormat(undefined,{weekday:'short',month:'short',day:'numeric',
-  hour:'numeric',minute:'2-digit'}).format(new Date(value)) : 'No due date';
+  hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(value)) : 'No due date';
+const sentence = (value:string) => { const words = value.replaceAll('_',' ').toLowerCase(); return words[0].toUpperCase()+words.slice(1); };
 type SyncResult = { sync_status:string|null; error_code:string|null; ran:boolean };
 const syncDue = (connection:Classroom|null) => !!connection && connection.sync_status!=='reconnect' &&
   (connection.sync_status==='queued' || !connection.last_sync || Date.now()-Date.parse(connection.last_sync)>stale);
@@ -142,75 +143,78 @@ export function ClassroomPanel({ configured,connection,result,courses }: {
   const syncing = pending==='sync'||pending==='refresh'||connection?.sync_status==='queued';
   const subjectName = (id:string) => { const course = courses.find(item=>item.id===id); return course ? course.code+' · '+course.name : 'Another semester'; };
   const upcoming = connection?.upcoming ?? [];
-  return <div className="study-stack classroom">
-    <section className="card study-stack classroom-connection">
+  return <div className="study-stack">
+    <section className="card study-stack">
       <div className="section-heading"><h2>Classroom connection</h2>{state&&<Badge tone={state.tone}>{syncing&&pending?'Syncing':state.label}</Badge>}</div>
-      {!configured&&<div className="classroom-setup">
+      {!configured&&<>
         <p>Classroom access is unavailable until Google credentials are configured on the server.</p>
-        <p><small>Set <code>TRACKER_GOOGLE_CLIENT_ID</code>, <code>TRACKER_GOOGLE_CLIENT_SECRET</code>, <code>TRACKER_CLASSROOM_TOKEN_KEY</code> and{' '}
-          <code>TRACKER_WORKER_SERVICE_KEY</code>. The setup steps are in <code>.env.example</code>.</small></p>
-      </div>}
-      {configured&&!connection&&<p>Connect your Google account to see your active Classroom courses. Access is read-only: the tracker reads
+        <div className="classroom-setup">
+          <p className="hint">Set these variables, then restart the app. The setup steps are in <code>.env.example</code>.</p>
+          <ul>{['TRACKER_GOOGLE_CLIENT_ID','TRACKER_GOOGLE_CLIENT_SECRET','TRACKER_CLASSROOM_TOKEN_KEY','TRACKER_WORKER_SERVICE_KEY']
+            .map(name=><li key={name}><code>{name}</code></li>)}</ul>
+        </div>
+      </>}
+      {configured&&!connection&&<p className="study-measure">Connect your Google account to see your active Classroom courses. Access is read-only: the tracker reads
         courses, coursework and your own submission status, and never posts or changes anything in Classroom.</p>}
-      {connection&&<dl className="classroom-meta">
+      {connection&&<dl className="classroom-facts">
         <div><dt>Last synced</dt><dd>{connection.last_sync ? <time dateTime={connection.last_sync} suppressHydrationWarning>
           {ago(connection.last_sync)}</time> : 'Not yet'}</dd></div>
-        <div><dt>Courses found</dt><dd>{catalog.length}</dd></div>
-        <div><dt>Courses imported</dt><dd>{Object.keys(current).length} of {classroomMappingLimit}</dd></div>
         <div><dt>Deadlines imported</dt><dd>{Object.values(connection.imported ?? {}).reduce((sum,value)=>sum+value,0)}</dd></div>
+        <div><dt>Courses imported</dt><dd>{Object.keys(current).length} of {classroomMappingLimit}</dd></div>
+        <div><dt>Courses found</dt><dd>{catalog.length}</dd></div>
       </dl>}
-      {connection?.error_code&&<p className="classroom-error" role="alert">{googleErrors[connection.error_code] ?? 'Classroom needs attention.'}</p>}
+      {connection?.error_code&&<p className="notice study-notice" role="alert">{googleErrors[connection.error_code] ?? 'Classroom needs attention.'}</p>}
       <div className="study-actions">
         {configured&&(!connection||connection.sync_status==='reconnect')&&<button className="primary" disabled={!!pending}
           onClick={()=>change('connect')}>{connection?'Reconnect Google Classroom':'Connect Google Classroom'}</button>}
-        {connection&&<><button className="primary" disabled={!!pending||blocked} onClick={()=>sync('refresh',false)}>
+        {connection&&<><button className={connection.sync_status==='reconnect'?undefined:'primary'} disabled={!!pending||blocked} onClick={()=>sync('refresh',false)}>
           {pending==='refresh'?'Syncing…':'Sync now'}</button>
-          <button disabled={!!pending} onClick={()=>change('disconnect')}>Disconnect</button></>}
+          <button className="plain" disabled={!!pending} onClick={()=>change('disconnect')}>Disconnect</button></>}
         <Link href="/app/deadlines">Open deadlines</Link>
       </div>
-      {connection&&<p><small>Classroom syncs automatically when you open this page and every 30 minutes when the background
-        worker runs. Deadlines are imported in your timezone from Google’s UTC due times.</small></p>}
-      <p role="status">{status}</p>
+      <p className="study-status" role="status">{status}</p>
+      {connection&&<p className="hint study-measure">Classroom syncs automatically when you open this page and every 30 minutes when the background
+        worker runs. Deadlines are imported in your timezone from Google’s UTC due times.</p>}
     </section>
-    {connection&&<section className="card study-stack classroom-courses">
+    {connection&&<section className="card study-stack">
       <div className="section-heading"><h2>Your Classroom courses</h2>
         {catalog.length>0&&courses.length>0&&<div className="study-actions">
           <button disabled={!!pending||blocked} onClick={autoMatch}>Auto-match by name</button>
           <button disabled={!!pending||blocked} onClick={importAll}>Import all matched</button></div>}</div>
-      {!catalog.length&&<p>{connection.last_sync ? 'Google returned no active courses where this account is a student. Join a class in Google Classroom, then sync again.'
+      {!catalog.length&&<p className="study-measure">{connection.last_sync ? 'Google returned no active courses where this account is a student. Join a class in Google Classroom, then sync again.'
         : 'Your courses will appear after the first sync finishes.'}</p>}
       {catalog.length>0&&!courses.length&&<p>Publish subjects for this semester to choose where Classroom coursework is imported.</p>}
-      {catalog.length>0&&<ul className="rows classroom-course-list">{catalog.map(item=>{
+      {catalog.length>0&&<ul className="rows classroom-courses">{catalog.map(item=>{
         const away = elsewhere(item.id);
         const count = connection.imported?.[item.id] ?? 0;
-        return <li key={item.id} className={current[item.id]?'classroom-course mapped':'classroom-course'}>
+        return <li key={item.id}>
           <div><strong>{item.name}</strong>
             <small>{[item.section, current[item.id] ? count+' deadline'+(count===1?'':'s')+' imported' : 'Not imported'].filter(Boolean).join(' · ')}</small>
             {item.link&&<a href={item.link} target="_blank" rel="noreferrer">Open in Classroom</a>}</div>
-          <div className="study-actions"><label className="classroom-subject">Import into
-            <select value={away ? 'elsewhere' : choice(item.id)} disabled={away||!!pending||blocked}
-              onChange={event=>setEdits(value=>({...value,[item.id]:event.target.value}))}>
-              {away&&<option value="elsewhere" disabled>{subjectName(current[item.id])}</option>}
-              <option value="">Don’t import</option>
-              {courses.map(course=><option key={course.id} value={course.id}>{course.code} · {course.name}</option>)}</select></label>
-            {suggested[item.id]&&<Badge tone="accent">Suggested</Badge>}</div>
+          <div className="classroom-target">{suggested[item.id]&&<Badge tone="accent">Suggested</Badge>}
+            <label>Import into<span className="sr-only"> for {item.name}</span>
+              <select value={away ? 'elsewhere' : choice(item.id)} disabled={away||!!pending||blocked}
+                onChange={event=>setEdits(value=>({...value,[item.id]:event.target.value}))}>
+                {away&&<option value="elsewhere" disabled>{subjectName(current[item.id])}</option>}
+                <option value="">Don’t import</option>
+                {courses.map(course=><option key={course.id} value={course.id}>{course.code} · {course.name}</option>)}</select></label></div>
         </li>;
       })}</ul>}
       {catalog.length>0&&<div className="study-actions"><button className="primary" disabled={!!pending||blocked||!changed.length}
         onClick={()=>void save()}>{pending==='map'||pending==='map_many'?'Saving…':'Save mappings'}</button>
         {changed.length>0&&<button disabled={!!pending} onClick={()=>{setEdits({});setSuggested({});}}>Undo changes</button>}</div>}
-      <p><small>Mapped courses import their published coursework as deadlines. Work you turn in is marked complete once; your own edits
-        to titles, deadlines and completion are kept. Coursework deleted in Classroom is archived here.</small></p>
+      <p className="hint study-measure">Mapped courses import their published coursework as deadlines. Work you turn in is marked complete once; your own edits
+        to titles, deadlines and completion are kept. Coursework deleted in Classroom is archived here.</p>
     </section>}
-    {connection&&upcoming.length>0&&<section className="card study-stack classroom-upcoming">
+    {connection&&upcoming.length>0&&<section className="card study-stack">
       <div className="section-heading"><h2>Imported from Classroom</h2><Link href="/app/deadlines">All deadlines</Link></div>
       <ul className="rows">{upcoming.map(item=><li key={item.id}>
         <div><strong>{item.title}</strong>
           <small><time dateTime={item.due_at ?? undefined} suppressHydrationWarning>{due(item.due_at)}</time> · {subjectName(item.course_id)}</small>
           {item.link&&<a href={item.link} target="_blank" rel="noreferrer">Open in Classroom</a>}</div>
-        <div className="study-actions"><Badge tone="accent">Classroom</Badge>
+        <div className="study-actions">
           {item.submission_state&&<Badge tone={['TURNED_IN','RETURNED'].includes(item.submission_state)?'positive':'neutral'}>
-            {item.submission_state.replaceAll('_',' ').toLowerCase()}</Badge>}
+            {sentence(item.submission_state)}</Badge>}
           {item.status==='done'&&<Badge tone="positive">Completed</Badge>}</div>
       </li>)}</ul>
     </section>}
@@ -227,7 +231,7 @@ export function InboxPanel({ data,zone,configured,publicKey,attendanceEnabled }:
   const [registration,setRegistration]=useState<ServiceWorkerRegistration|null>(null);
   const prefs=data.preferences;
   const time=(value:string|null|undefined)=>value?.slice(0,5) ?? '';
-  const format=new Intl.DateTimeFormat('en',{dateStyle:'medium',timeStyle:'short',timeZone:zone});
+  const format=new Intl.DateTimeFormat('en',{dateStyle:'medium',timeStyle:'short',hourCycle:'h23',timeZone:zone});
   useEffect(()=>{
     if(!publicKey) return;
     if(!window.isSecureContext||!('Notification'in window)||!('serviceWorker'in navigator)||!('PushManager'in window)) {
@@ -281,28 +285,29 @@ export function InboxPanel({ data,zone,configured,publicKey,attendanceEnabled }:
     }catch(error){setStatus((error as Error).message);}
     finally{setWorking(false);}
   }
-  return <div className="study-stack">
+  return <div className="study-split">
     <section className="card study-stack">
-      <h2>Inbox</h2>
-      {!configured&&<p>Open the inbox to check reminders. Background delivery needs the scheduled worker.</p>}
+      <div className="section-heading"><h2>Inbox</h2></div>
+      {!configured&&<p className="hint study-measure">Open the inbox to check reminders. Background delivery needs the scheduled worker.</p>}
       {data.items.length ? <ul className="rows">{data.items.map(item=><li key={item.id}>
         <div><strong>{item.title}</strong><small>{format.format(new Date(item.due_at))}</small>
           <Link href={item.category==='attendance'?'/app/attendance':item.category==='task'?'/app/deadlines':'/app/planner'}>Open {item.category}</Link></div>
-        <div className="study-actions">{!item.read_at&&<><button disabled={working}
+        <div className="study-actions">{!item.read_at&&<><button className="plain" disabled={working}
           onClick={()=>manage({id:item.id,operation:'read'},'Marked as read.')}>Mark as read</button>
-          <button disabled={working} onClick={()=>manage({id:item.id,operation:'snooze',minutes:30},'Snoozed for 30 minutes.')}>Snooze 30 min</button></>}
+          <button className="plain" disabled={working} onClick={()=>manage({id:item.id,operation:'snooze',minutes:30},'Snoozed for 30 minutes.')}>Snooze 30 min</button></>}
           {item.read_at&&<Badge>Read</Badge>}</div>
-      </li>)}</ul> : <p>You’re caught up.</p>}
+      </li>)}</ul> : <Empty title="You’re caught up">Attendance, deadline and study reminders will appear here</Empty>}
     </section>
     <section className="card study-stack">
-      <div className="section-heading"><h2>Reminder settings</h2><Badge>{zone}</Badge></div>
+      <div className="section-heading"><h2>Reminder settings</h2><span className="hint">Times in {zone}</span></div>
       <form className="study-form" onSubmit={save} key={JSON.stringify(prefs)}>
-        <label>Daily attendance time (optional)<input name="attendance" type="time" defaultValue={time(prefs?.attendance_time)} /></label>
+        <label className="study-wide">Daily attendance time (optional)<input name="attendance" type="time" defaultValue={time(prefs?.attendance_time)} /></label>
         <label>Quiet hours start<input name="quietStart" type="time" defaultValue={time(prefs?.quiet_start)} /></label>
         <label>Quiet hours end<input name="quietEnd" type="time" defaultValue={time(prefs?.quiet_end)} /></label>
         <div className="study-actions study-wide"><button className="primary" disabled={working}>Save reminders</button></div>
       </form>
-      {!attendanceEnabled&&<p>Enable attendance reminders in <Link href="/app/settings">your profile settings</Link> to use the daily reminder.</p>}
+      {!attendanceEnabled&&<p className="hint">Enable attendance reminders in <Link href="/app/settings">your profile settings</Link> to use the daily reminder.</p>}
+      <div className="study-part">
       <h3>Browser push</h3>
       {!publicKey&&<p>Push delivery is unavailable. Check the inbox for reminders.</p>}
       {publicKey&&browser==='unsupported'&&<p>This browser or connection does not support push. Your inbox is available.</p>}
@@ -311,7 +316,8 @@ export function InboxPanel({ data,zone,configured,publicKey,attendanceEnabled }:
       {publicKey&&(browser==='ready'||browser==='subscribed')&&<div className="study-actions">
         <button disabled={working} onClick={push}>{browser==='subscribed'?'Turn off push':'Enable browser push'}</button>
       </div>}
-      <p role="status">{status}</p>
+      </div>
+      <p className="study-status" role="status">{status}</p>
     </section>
   </div>;
 }

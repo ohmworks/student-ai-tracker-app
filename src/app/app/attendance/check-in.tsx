@@ -17,7 +17,7 @@ function baseline(lecture: Lecture): Outcome {
   return lecture.status==='held' ? 'held_unknown' : 'unrecorded';
 }
 
-export function CheckIn({ semesterId, now, lectures, courses }: { semesterId:string; now:string; lectures:Lecture[]; courses:Course[] }) {
+export function CheckIn({ semesterId, now, dated, lectures, courses }: { semesterId:string; now:string; dated:boolean; lectures:Lecture[]; courses:Course[] }) {
   const [draft, setDraft] = useState<Record<string,{ outcome:Outcome; version:number }>>({});
   const { save,busy,feedback } = useScheduleWrite();
   const canConfirm = (lecture: Lecture) => lecture.policy_id && Date.parse(lecture.starts_at)<=Date.parse(now);
@@ -37,11 +37,11 @@ export function CheckIn({ semesterId, now, lectures, courses }: { semesterId:str
       lecture_id:lecture.id,...draft[lecture.id],reason,
     })) },'Attendance saved.',()=>{setDraft({});form.reset();});
   }
-  return <form onSubmit={submit} className="check-in-form">
+  return <form onSubmit={submit}>
     <fieldset disabled={busy}>
       <legend className="sr-only">Lecture outcomes</legend>
-      {!!needsOutcome.length && <div className="bulk-actions">
-        <div><strong>{needsOutcome.length} available for quick check-in</strong><p>Apply one outcome, then adjust individual classes before saving.</p></div>
+      {!!needsOutcome.length && <div className="check-bulk">
+        <p><strong>{needsOutcome.length} {needsOutcome.length===1?'class needs':'classes need'} an outcome</strong> Mark them together, then adjust any class before saving.</p>
         <div className="inline-actions"><button type="button" onClick={()=>bulk('present')}>Mark all present</button><button type="button" onClick={()=>bulk('absent')}>Mark all absent</button></div>
       </div>}
       <ul className="rows check-list">{lectures.map(lecture=>{
@@ -53,8 +53,10 @@ export function CheckIn({ semesterId, now, lectures, courses }: { semesterId:str
         // An imported outcome stays visible until enough evidence exists to verify it.
         if (!allowed.includes(old)) allowed.push(old);
         return <li key={lecture.id} id={'class-'+lecture.id}>
-          <div><strong>{text}</strong><small>{prettyDate(lecture.academic_date)} · {starts}–{ends}{lecture.lecture_type?' · '+lecture.lecture_type:''}{lecture.room?' · '+lecture.room:''}</small>
-            {!lecture.policy_id && <small>Historical class without policy evidence</small>}</div>
+          <div className="check-time">{dated && <small>{prettyDate(lecture.academic_date)}</small>}<span>{starts}–{ends}</span></div>
+          <div><strong>{text}</strong>
+            <small className="class-meta">{[lecture.lecture_type,lecture.room].filter(Boolean).join(' · ')}</small>
+            {!lecture.policy_id && <small>Recorded before attendance rules were set</small>}</div>
           <ClassBadge lecture={lecture} now={now} />
           {lecture.status!=='rescheduled' && <select aria-label={text+' outcome at '+starts} value={draft[lecture.id]?.outcome ?? old}
             onChange={event=>setDraft(state=>({...state,[lecture.id]:{version:lecture.version,outcome:event.target.value as Outcome}}))}>

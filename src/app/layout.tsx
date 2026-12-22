@@ -2,9 +2,12 @@ import type { ReactNode } from 'react';
 import type { Viewport } from 'next';
 import './globals.css';
 
-export const metadata = { title: 'Student Academic Tracker', description: 'Private academic planning and deterministic attendance tracking.' };
+export const metadata = {
+  title: { default: 'Student Tracker', template: '%s · Student Tracker' },
+  description: 'A private workspace for your timetable, attendance against each subject’s target, deadlines and study plans.',
+};
 export const viewport: Viewport = {
-  themeColor: [{ media: '(prefers-color-scheme: light)', color: '#f6f7fb' }, { media: '(prefers-color-scheme: dark)', color: '#0b0d14' }],
+  themeColor: [{ media: '(prefers-color-scheme: light)', color: '#fafafa' }, { media: '(prefers-color-scheme: dark)', color: '#141415' }],
 };
 
 // Runs before first paint so the saved theme and sidebar width apply without a flash. Presentation-only storage.

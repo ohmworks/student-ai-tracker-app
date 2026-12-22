@@ -9,11 +9,12 @@ import { localSupabase, samplePassword } from '../tests/fixtures/schedule-supaba
 
 const args = process.argv.slice(2);
 const study = args.includes('--study');
-const port = Number(args.find(arg => arg !== '--study') ?? (study ? 3441 : 3440));
+const dev = args.includes('--dev');
+const port = Number(args.find(arg => !arg.startsWith('--')) ?? (study ? 3441 : 3440));
 const workerKey = randomBytes(32).toString('hex');
 const cronSecret = randomBytes(32).toString('hex');
 const origin = 'http://localhost:'+port;
-await access('.next/BUILD_ID').catch(() => { throw new Error('Run the production build before starting the preview.'); });
+if (!dev) await access('.next/BUILD_ID').catch(() => { throw new Error('Run the production build before starting the preview, or pass --dev.'); });
 const db = await createDatabase();
 let backend, app, workerTimer;
 
@@ -25,7 +26,7 @@ function close() {
 
 try {
   if (study) await db.exec('create role service_role nologin');
-  await migrate(db, study ? 9 : 6);
+  await migrate(db, study ? 11 : 6);
   await seedSchedule(db);
   await db.query("insert into public.assignments(owner_id,course_id,title,due_at) values ($1,$2,'Complexity worksheet',now()+interval '3 days')",[owner,computing]);
   await identity(db,owner);
@@ -42,7 +43,7 @@ try {
   await db.exec('reset role');
 
   backend=await localSupabase(db, study ? { workerKey } : undefined);
-  app=spawn(process.execPath,['node_modules/next/dist/bin/next','start','--hostname','localhost','--port',String(port)],{
+  app=spawn(process.execPath,['node_modules/next/dist/bin/next',dev ? 'dev' : 'start','--hostname','localhost','--port',String(port)],{
     windowsHide:true,stdio:'inherit',env:{...process.env,APP_URL:origin,NEXT_TELEMETRY_DISABLED:'1',
       TRACKER_OPEN_AUTH:'false',TRACKER_ACCOUNT_DELETION_ENABLED:'false',
       TRACKER_WORKER_SERVICE_KEY:study ? workerKey : '', TRACKER_CRON_SECRET:study ? cronSecret : '',
@@ -54,7 +55,7 @@ try {
   process.once('SIGTERM',close);
   const stopped = new Promise(resolve=>app.once('exit',resolve));
   let ready=false;
-  for (let n=0;n<60 && app.exitCode===null && !ready;n++) {
+  for (let n=0;n<(dev ? 600 : 60) && app.exitCode===null && !ready;n++) {
     try { ready=(await fetch(origin+'/auth/login',{signal:AbortSignal.timeout(1000)})).ok; } catch {}
     if (!ready) await setTimeout(200);
   }

@@ -56,7 +56,10 @@ test('Chrome demo sign-in, weekly planning, bulk attendance, dashboard and leave
     page.setDefaultTimeout(8000);
 
     async function login(target,email) {
+      // The root is a cover page; its "Sign in" link transitions to the sign-in form.
       await target.goto(origin);
+      if (target===page) await snap(target,'desktop-cover');
+      await target.getByRole('link',{name:'Sign in',exact:true}).click();
       await target.getByRole('heading',{name:'Sign in',exact:true}).waitFor();
       assert.equal(await target.getByRole('link',{name:/create an account|forgot password/i}).count(),0);
       if (target===page) await snap(target,'desktop-login');
@@ -65,11 +68,22 @@ test('Chrome demo sign-in, weekly planning, bulk attendance, dashboard and leave
       await target.getByRole('button',{name:'Sign in',exact:true}).click();
       await target.getByRole('heading',{name:'Overview',exact:true}).waitFor();
     }
+    // A sign-in submitted before the page's scripts load is a plain form post. It must still reach the workspace.
+    const early = await browser.newContext({javaScriptEnabled:false});
+    const plain = await early.newPage();
+    await plain.goto(origin);
+    await plain.getByRole('link',{name:'Sign in',exact:true}).click();
+    await plain.getByRole('textbox',{name:'Email'}).fill('student-a@example.test');
+    await plain.getByLabel('Password').fill(samplePassword);
+    await plain.getByRole('button',{name:'Sign in',exact:true}).click();
+    await plain.waitForURL(url=>url.pathname==='/app',{timeout:8000});
+    await early.close();
     await login(page,'student-a@example.test');
     await page.getByText('Complexity worksheet').waitFor();
     await page.getByLabel('Semester',{exact:true}).selectOption(alternate);
     await page.getByRole('link',{name:'Finish semester setup',exact:true}).waitFor();
     await page.getByLabel('Semester',{exact:true}).selectOption(semester);
+    await page.getByRole('link',{name:'Finish semester setup',exact:true}).waitFor({state:'detached'});
     await page.getByRole('link',{name:'Open timetable'}).click();
     await page.getByRole('heading',{name:'Timetable',exact:true}).waitFor();
     await page.getByRole('button',{name:'Add weekly class',exact:true}).focus();

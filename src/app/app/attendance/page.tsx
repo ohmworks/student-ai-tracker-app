@@ -28,28 +28,31 @@ export default async function AttendancePage({ searchParams }: {
   const shown = pending ? entries.slice((pageNumber-1)*50,pageNumber*50) : entries;
 
   return <>
-    <PageHeader title="Attendance" description={'Confirm which classes were held and record your outcome · '+zone}
+    <PageHeader title="Attendance" description={'Confirm which classes were held and record your outcome, in '+zone+' time'}
       semesters={semesters} active={semester.id}
       action={<Link className="button secondary" href={academicLink('/app/subjects',semester.id)}>Attendance by subject</Link>} />
+    <div className="schedule-bar">
+      <nav className="segmented" aria-label="Attendance view">
+        <Link href={academicLink('/app/attendance',semester.id,{date:chosen})} aria-current={!pending?'page':undefined}>Daily check-in</Link>
+        <Link href={academicLink('/app/attendance',semester.id,{view:'pending'})} aria-current={pending?'page':undefined}>Unresolved</Link>
+      </nav>
+      {!pending && <form className="date-form">
+        <input type="hidden" name="semester_id" value={semester.id} />
+        <label>Check-in date<input type="date" name="date" key={chosen} defaultValue={chosen} min={semester.starts_on} max={semester.ends_on} required /></label>
+        <button>Go</button>
+      </form>}
+    </div>
     <section className="card">
-      <div className="calendar-toolbar">
+      <div className="section-heading">
         <h2>{pending?'Unresolved classes':prettyDate(chosen,{ weekday:'long',month:'long',day:'numeric' })}</h2>
-        <nav className="segmented" aria-label="Attendance view">
-          <Link href={academicLink('/app/attendance',semester.id,{date:chosen})} aria-current={!pending?'page':undefined}>Daily check-in</Link>
-          <Link href={academicLink('/app/attendance',semester.id,{view:'pending'})} aria-current={pending?'page':undefined}>Unresolved</Link>
-        </nav>
-        {!pending && <form className="date-form">
-          <input type="hidden" name="semester_id" value={semester.id} />
-          <label>Check-in date<input type="date" name="date" key={chosen} defaultValue={chosen} min={semester.starts_on} max={semester.ends_on} required /></label>
-          <button>Go</button>
-        </form>}
+        {!!entries.length && <span className="hint">{entries.length} {entries.length===1?'class':'classes'}</span>}
       </div>
       {shown.length ? <CheckIn key={semester.id+(pending?'pending'+pageNumber:chosen)} semesterId={semester.id}
-        now={now} lectures={shown} courses={courses} /> : <Empty art={pending?'list':'calendar'} title={pending?'No unresolved classes':'No classes for this date'}
+        now={now} dated={pending} lectures={shown} courses={courses} /> : <Empty title={pending?'No unresolved classes':'No classes for this date'}
         action={!pending ? <Link href={academicLink('/app/timetable',semester.id,{date:chosen,view:'agenda'})}>Open the dated agenda</Link> : undefined}>
         {pending ? 'Scheduled classes that start without an outcome will appear here.' : 'Scheduled and extra classes from your timetable will appear here.'}
       </Empty>}
-      {pending && entries.length>50 && <nav aria-label="Unresolved pages" className="pager">
+      {pending && entries.length>50 && <nav aria-label="Unresolved pages" className="pager check-pages">
         {pageNumber>1 && <Link className="button plain" href={academicLink('/app/attendance',semester.id,{view:'pending',date:'page-'+(pageNumber-1)})}>Previous page</Link>}
         <span>Page {pageNumber} of {Math.ceil(entries.length/50)}</span>
         {pageNumber*50<entries.length && <Link className="button plain" href={academicLink('/app/attendance',semester.id,{view:'pending',date:'page-'+(pageNumber+1)})}>Next page</Link>}

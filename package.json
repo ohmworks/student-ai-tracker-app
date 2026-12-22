@@ -23,14 +23,16 @@
     "db:types:local": "node scripts/generate-local-schedule-types.mjs"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^1.22.0",
+    "@anthropic-ai/sdk": "^1.24.0",
+    "@fontsource-variable/instrument-sans": "^5.3.1",
+    "@fontsource-variable/newsreader": "^5.3.1",
     "@js-temporal/polyfill": "0.5.1",
-    "@napi-rs/canvas": "0.1.100",
-    "@supabase/ssr": "^0.8.0",
-    "@supabase/supabase-js": "^2.80.0",
-    "image-size": "2.1.0",
-    "next": "^16.0.0",
-    "pdfjs-dist": "5.4.624",
+    "@napi-rs/canvas": "^1.2.1",
+    "@supabase/ssr": "^0.12.7",
+    "@supabase/supabase-js": "^2.121.0",
+    "image-size": "^2.4.0",
+    "next": "^16.5.3",
+    "pdfjs-dist": "^6.5.438",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "server-only": "^0.0.1",
@@ -38,14 +40,12 @@
     "zod": "^4.0.0"
   },
   "devDependencies": {
-    "@electric-sql/pglite": "^0.5.16",
-    "@tailwindcss/postcss": "^4.0.0",
-    "@types/node": "^22.0.0",
-    "@types/react": "^19.0.0",
+    "@electric-sql/pglite": "^0.6.4",
+    "@types/node": "^22.20.8",
+    "@types/react": "^19.3.4",
     "@types/react-dom": "^19.0.0",
     "@types/web-push": "3.6.4",
-    "playwright-core": "^1.65.1",
-    "tailwindcss": "^4.0.0",
+    "playwright-core": "^1.66.1",
     "typescript": "^5.9.0"
   }
 }

@@ -1,5 +1,8 @@
 name: Foundation checks
 on: [push, pull_request]
+permissions:
+  contents: read
+# No secrets needed: databases, sign-in and providers are local fixtures or stubs.
 jobs:
   verify:
     runs-on: ubuntu-latest
@@ -10,9 +13,11 @@ jobs:
           node-version: '22.18.0'
           cache: npm
       - run: npm ci --ignore-scripts
+      - run: npm run typecheck
       - run: npm test
       - run: npm run test:db
-      - run: npm run typecheck
+      # The study and Classroom database suites already ran in test:db.
+      - run: node --test tests/provider-runtime.test.mjs
       - run: npm run build
         env:
           NEXT_TELEMETRY_DISABLED: '1'

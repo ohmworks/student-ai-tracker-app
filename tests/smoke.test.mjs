@@ -137,8 +137,13 @@ test('production homepage and unconfigured protected API fail closed', { timeout
     }
     assert.ok(response, 'Server became ready');
     assert.equal(response.status,200);
-    const html=await response.text();
-    assert.match(html,/<h1>Sign in<\/h1>/);
+    // The cover page renders without any configuration and leads to the sign-in form.
+    const cover=await response.text();
+    assert.match(cover,/<a[^>]*href="\/auth\/login"[^>]*>/);
+    const login=await fetch(`http://localhost:${port}/auth/login`);
+    assert.equal(login.status,200);
+    const html=await login.text();
+    assert.match(html,/<h1[^>]*>Sign in<\/h1>/);
     assert.match(html,/Create an account/);
     const api=await fetch(`http://localhost:${port}/api/v1/profile`);
     assert.equal(api.status,503);

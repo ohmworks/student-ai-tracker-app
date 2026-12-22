@@ -1,0 +1,113 @@
+/* ==========================================================================
+   Entry: the cover and every account screen share one surface.
+   Left: brand, copy or form, one line of footing. Right: the register page,
+   which stays in place while the copy changes (see cover/motion.tsx).
+   Paper tint is scoped here. The workspace stays on graphite.
+   ========================================================================== */
+.entry {
+  --background: #f7f4ee; --surface: #fdfbf7; --surface-2: #f3eee5; --surface-3: #efe9df;
+  --foreground: #1f1b16; --foreground-2: #5e554a; --muted: #6f675b; --subtle: #8b8275;
+  --border: rgb(31 27 22 / .08); --border-strong: rgb(31 27 22 / .16);
+  --ink: #1f1b16; --ink-hover: #38322a; --ink-fg: #fdfbf7; --track: #e9e2d6; --meter: #3f382f;
+  min-height: 100dvh; display: grid; grid-template-columns: minmax(400px, 5fr) minmax(0, 7fr); grid-template-rows: auto 1fr auto;
+  column-gap: var(--space-10); max-width: 1440px; margin-inline: auto; padding: var(--space-8) var(--space-10);
+  color: var(--foreground);
+}
+body:has(> .entry) { background: #f7f4ee; }
+:root[data-theme=dark] .entry {
+  --background: #161513; --surface: #1c1a18; --surface-2: #211f1c; --surface-3: #262421;
+  --foreground: #efe9de; --foreground-2: #aaa398; --muted: #978f84; --subtle: #746d63;
+  --border: rgb(239 233 222 / .08); --border-strong: rgb(239 233 222 / .16);
+  --ink: #efe9de; --ink-hover: #fdfbf7; --ink-fg: #161513; --track: #2e2b27; --meter: #cfc7ba;
+}
+:root[data-theme=dark] body:has(> .entry) { background: #161513; }
+/* Without script, follow the system preference. Keep in step with the block above. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) .entry {
+    --background: #161513; --surface: #1c1a18; --surface-2: #211f1c; --surface-3: #262421;
+    --foreground: #efe9de; --foreground-2: #aaa398; --muted: #978f84; --subtle: #746d63;
+    --border: rgb(239 233 222 / .08); --border-strong: rgb(239 233 222 / .16);
+    --ink: #efe9de; --ink-hover: #fdfbf7; --ink-fg: #161513; --track: #2e2b27; --meter: #cfc7ba;
+  }
+  :root:not([data-theme]) body:has(> .entry) { background: #161513; }
+}
+
+.entry-brand { grid-area: 1 / 1; line-height: 1; }
+.entry-copy { grid-area: 2 / 1; align-self: center; width: 100%; max-width: 360px; padding-block: var(--space-8); }
+.entry-foot { grid-area: 3 / 1; font-size: var(--text-sm); color: var(--muted); }
+.entry-visual { grid-area: 1 / 2 / -1 / 2; align-self: center; min-width: 0; }
+
+/* Cover copy */
+.entry-cover .entry-copy { max-width: 480px; }
+.entry-cover h1 { font-family: var(--font-display); font-size: 56px; font-weight: 400; line-height: 1.06; letter-spacing: -.02em; }
+.entry-cover h1 + p { margin-top: var(--space-6); max-width: 440px; font-size: var(--text-lg); line-height: 24px; text-wrap: pretty; }
+.entry-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-7); }
+.entry-actions .button { min-height: 44px; padding-inline: var(--space-6); }
+
+/* Account screens */
+.entry:not(.entry-cover) .entry-copy > h1 + p { margin-top: var(--space-2); text-wrap: balance; }
+.entry-copy .fields { max-width: none; margin-block: var(--space-6) 0; }
+.entry-copy .fields input { min-height: 44px; }
+.entry-copy .fields button { width: 100%; min-height: 44px; margin-top: var(--space-2); }
+.entry-copy .fields + .fields { margin-top: var(--space-1); }
+.entry-copy > .notice, .entry-copy > [role=alert] { margin-top: var(--space-5); }
+.entry-copy .account-nav { gap: var(--space-1) var(--space-5); margin-block: var(--space-6) 0; padding-top: var(--space-4); border-top: 1px solid var(--border); font-size: var(--text-sm); }
+.entry-copy .account-nav a { display: inline-flex; align-items: center; min-height: 32px; color: var(--foreground-2); text-decoration: none; }
+.entry-copy .account-nav a:hover { color: var(--foreground); text-decoration: underline; }
+
+/* Register page */
+.cover-register { padding: var(--space-6); border: 1px solid var(--border); border-radius: var(--radius-xl); background: var(--surface); box-shadow: var(--shadow-md); }
+.cover-register-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-4); }
+.cover-register-head strong { font-size: var(--text-lg); line-height: 24px; }
+.cover-register-head span { font-size: var(--text-sm); color: var(--muted); }
+.cover-register-row { display: grid; grid-template-columns: minmax(0, 1fr) 240px 136px; column-gap: var(--space-5); align-items: stretch; border-top: 1px solid var(--border); }
+.cover-register-row > * { padding-block: var(--space-4); }
+.cover-register-row small { display: block; font-size: var(--text-xs); line-height: 16px; }
+.cover-register-dates { margin-top: var(--space-4); font-size: var(--text-xs); line-height: 16px; color: var(--muted); }
+.cover-register-dates > * { padding-block: var(--space-2); align-self: end; }
+.cover-register-dates b { display: block; font-weight: 400; color: inherit; }
+.cover-register-subject { align-self: center; }
+.cover-register-subject strong { display: block; }
+.cover-register-marks { display: grid; grid-template-columns: repeat(10, 1fr); align-items: center; text-align: center; font-size: var(--text-sm); color: var(--foreground-2); }
+.cover-register-dates .cover-register-marks { font-size: inherit; color: inherit; }
+/* The column rule between the two weeks and around the marks, as on a printed register */
+.cover-register-marks > span { display: grid; place-content: center; align-self: stretch; }
+.cover-register-row .cover-register-marks { padding-block: 0; border-inline: 1px solid var(--border); }
+.cover-register-dates .cover-register-marks { padding-block: var(--space-2); align-self: stretch; }
+.cover-register-marks > :nth-child(6) { border-inline-start: 1px solid var(--border); }
+.cover-register-marks .absent { color: var(--danger); font-weight: 500; }
+.cover-register-result { display: grid; gap: var(--space-2); }
+.cover-register-figure { font-size: var(--text-xl); font-weight: 500; line-height: 24px; }
+.cover-register-result .below { color: var(--danger); }
+.cover-register-today { padding-top: var(--space-5); border-top: 1px solid var(--border); }
+.cover-register-class { display: grid; grid-template-columns: 48px minmax(0, 1fr) 64px 96px; align-items: center; min-height: 44px; color: var(--muted); }
+.cover-register-class + .cover-register-class { border-top: 1px solid var(--border); }
+.cover-register-today .cover-register-head { margin-bottom: var(--space-2); }
+.cover-register-class .badge { justify-self: end; }
+
+/* Short windows: drop the day's classes before anything is cut off */
+@media (min-width: 1000px) and (max-height: 720px) {
+  .cover-register-today { display: none; }
+  .entry { padding-block: var(--space-6); }
+}
+@media (min-width: 1000px) and (max-width: 1279px) {
+  .entry { column-gap: var(--space-8); padding-inline: var(--space-8); grid-template-columns: minmax(360px, 4fr) minmax(0, 6fr); }
+  .entry-cover h1 { font-size: 48px; }
+  .cover-register-row { grid-template-columns: minmax(0, 1fr) 136px; }
+  .cover-register-marks { display: none; }
+}
+
+/* Stacked: the cover keeps a simpler register below the actions, the account screens leave it out */
+@media (max-width: 999px) {
+  .entry { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto 1fr auto; padding: var(--space-6) var(--space-5); }
+  .entry-copy { align-self: start; max-width: 400px; padding-block: var(--space-9) var(--space-8); }
+  .entry-cover .entry-copy { max-width: 560px; }
+  .entry-cover h1 { font-size: 40px; }
+  .entry-visual { grid-area: 3 / 1; align-self: start; display: none; }
+  .entry-cover .entry-visual { display: block; }
+  .entry-foot { grid-area: 4 / 1; margin-top: var(--space-7); }
+  .cover-register { padding: var(--space-4); }
+  .cover-register-row { grid-template-columns: minmax(0, 1fr) 128px; column-gap: var(--space-4); }
+  .cover-register-marks, .cover-register-today, .cover-register-dates { display: none; }
+  .cover-register-head + .cover-register-dates + .cover-register-row { margin-top: var(--space-4); }
+}

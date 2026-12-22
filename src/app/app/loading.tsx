@@ -4,10 +4,8 @@ export default function Loading() {
     <div aria-hidden="true">
       <div className="skeleton skeleton-title" />
       <div className="skeleton skeleton-line" />
-      <div className="skeleton-grid">
-        <div className="skeleton skeleton-card" /><div className="skeleton skeleton-card" /><div className="skeleton skeleton-card" />
-      </div>
-      <div className="skeleton skeleton-panel" />
+      <div className="skeleton skeleton-summary" />
+      <div className="skeleton-split"><div className="skeleton" /><div className="skeleton" /></div>
     </div>
   </div>;
 }

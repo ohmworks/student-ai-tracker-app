@@ -12,7 +12,7 @@ export function POST(request: Request) {
         ? error.message : 'Check the supplied times and fields, then try again.';
       return failure('VALIDATION_ERROR', message, id);
     }
-    if (error && missingStudySchema(error.code)) return failure('EXTERNAL_SERVICE_UNAVAILABLE', 'Apply the Block B database migrations first.', id);
+    if (error && missingStudySchema(error.code)) return failure('EXTERNAL_SERVICE_UNAVAILABLE', 'This feature needs the latest database update. Apply the migrations first.', id);
     if (error) throw error;
     const result = data as { status?: number };
     if (result.status === 409) return failure('RESOURCE_CONFLICT', 'The import was already activated or changed. Reload before retrying.', id);

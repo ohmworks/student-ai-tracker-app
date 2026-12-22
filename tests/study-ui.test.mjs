@@ -155,7 +155,7 @@ test('Chrome walkthrough with real local PDF extraction and an explicitly stubbe
     await page.getByText('File uploaded. Processing is queued.').waitFor();
     await tick();
     await page.getByRole('button',{name:'Refresh processing status'}).click();
-    await page.getByText(/1 pages indexed/).waitFor();
+    await page.getByText(/1 page indexed/).waitFor();
     const privateUrl=await page.getByRole('link',{name:'Download original'}).getAttribute('href');
     await page.getByLabel('Your question').fill('How does a stack remove data?');
     await page.getByRole('button',{name:'Ask tutor',exact:true}).click();

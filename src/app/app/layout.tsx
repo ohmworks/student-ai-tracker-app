@@ -4,6 +4,7 @@ import { redirect } from 'next/navigation';
 import { safeReturn } from '../../auth-policy';
 import { provisionProfile } from '../../server/auth';
 import { getStudent, getWorkspaceIndex } from '../../server/workspace';
+import { BrandMark } from './icons';
 import { Navigation } from './navigation';
 
 export const dynamic = 'force-dynamic';
@@ -13,7 +14,7 @@ export default async function ProtectedLayout({ children }: { children: ReactNod
     student = await getStudent();
     if (student) await provisionProfile(student);
   } catch {
-    return <main id="main" className="shell state-page"><div className="state-card card"><h1>Workspace unavailable</h1>
+    return <main id="main" className="shell state-page"><div className="state-card card"><BrandMark /><h1>Workspace unavailable</h1>
       <p role="alert">Account services could not be reached.</p><a className="button primary" href="/app">Try again</a></div></main>;
   }
   if (!student) {

@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation';
 import type { Classroom, DocumentRecord, Inbox, TutorTurn, Work } from '../../../contracts/study';
 import { uuid } from '../../../contracts/schemas';
 import { aiConfigured, classroomConfigured, missingStudySchema, pushPublicKey, studyDb, workerConfigured } from '../../../server/block-b';
+import { aiSettings } from '../../../server/ai-settings';
 import { getWorkspaceIndex, localDate } from '../../../server/workspace';
 import { academicLink, Empty, MissingSemester, PageHeader } from '../ui';
 import { Tasks } from './tasks';
@@ -13,8 +14,14 @@ import { ClassroomAutoSync, ClassroomPanel, InboxPanel } from './integrations';
 
 const titles = { deadlines:'Deadlines', planner:'Study planner', tutor:'AI tutor', 'timetable-import':'Import timetable',
   classroom:'Google Classroom', inbox:'Notifications' };
+const providerNames = { gemini:'Gemini', groq:'Groq', openrouter:'OpenRouter', ollama:'Ollama', anthropic:'Claude' } as const;
+/** Which provider answers, for display only. Never includes keys or URLs. */
+function tutorProvider() {
+  const ai = aiSettings();
+  return ai ? { name:providerNames[ai.provider] ?? ai.provider, model:ai.model } : null;
+}
 const descriptions = { deadlines:'Assignments, projects, practical submissions and exams', planner:'Plan study time around your classes and deadlines',
-  tutor:'Ask questions about a subject or work from your notes', 'timetable-import':'Check the extracted classes before adding them to your timetable',
+  tutor:'Ask about a subject and get answers drawn from your own notes', 'timetable-import':'Check the extracted classes before adding them to your timetable',
   classroom:'Connect selected courses and import coursework', inbox:'Attendance, deadline and study reminders' };
 
 export default async function StudyPage({ params, searchParams }: {
@@ -32,7 +39,7 @@ export default async function StudyPage({ params, searchParams }: {
   if (!semester && name !== 'inbox' && name !== 'classroom') return <MissingSemester title={titles[name]} semesters={semesters} />;
   const db = studyDb(student);
   const header = <PageHeader title={titles[name]} description={descriptions[name]} semesters={name==='inbox'?[]:semesters} active={semester?.id} />;
-  const unavailable = <>{header}<section className="card callout warning" role="status">Apply the Block B database migrations to use this workspace.</section></>;
+  const unavailable = <>{header}<section className="card callout warning" role="status">This page needs the latest database update. Apply the migrations, then reload.</section></>;
   if (name === 'inbox') {
     const { data, error } = await db.rpc('block_b_inbox_view');
     if (missingStudySchema(error?.code)) return unavailable;
@@ -52,7 +59,7 @@ export default async function StudyPage({ params, searchParams }: {
       result={query.result} courses={courses} /></>;
   }
   if (!semester?.onboarding_completed_at || !courses.length) return <>{header}<section className="card">
-    <Empty title="No published subjects yet" art="list" action={<Link className="button primary" href={academicLink('/app/onboarding',semester!.id)}>Open semester setup</Link>}>Publish subjects before using this feature.</Empty>
+    <Empty title="No published subjects yet" action={<Link className="button primary" href={academicLink('/app/onboarding',semester!.id)}>Open semester setup</Link>}>Publish subjects before using this feature.</Empty>
   </section></>;
   const course = uuid.safeParse(query.course).success ? courses.find(item => item.id === query.course) : courses[0];
   const view = (view_name: string, selected_course?: string) => db.rpc('block_b_workspace',
@@ -72,11 +79,11 @@ export default async function StudyPage({ params, searchParams }: {
   const docs = course ? await view('documents',course.id) : null;
   if (docs?.error) throw docs.error;
   return <>{header}<nav className="study-subjects" aria-label="Tutor subjects">{courses.map(item => <Link key={item.id}
-    href={academicLink('/app/tutor',semester.id,{course:item.id})} className={'button '+(item.id===course?.id?'primary':'secondary')}
-    aria-current={item.id===course?.id?'page':undefined}>{item.code} · {item.name}</Link>)}</nav>
-    {course && <div className="study-stack" key={course.id}>
+    href={academicLink('/app/tutor',semester.id,{course:item.id})} aria-current={item.id===course?.id?'page':undefined}>
+    <span>{item.code}</span> · {item.name}</Link>)}</nav>
+    {course && <div className="study-split" key={course.id}>
       <Tutor semester={semester.id} course={course.id} enabled={aiConfigured() && workerConfigured()} uploads={workerConfigured()}
-        turns={(primary.data as {turns:TutorTurn[]}).turns} />
+        provider={tutorProvider()} turns={(primary.data as {turns:TutorTurn[]}).turns} />
       <Documents title="Subject notes" semester={semester.id} course={course.id} kind="notes" enabled={workerConfigured()}
         documents={(docs?.data as {documents:DocumentRecord[]}).documents} />
     </div>}

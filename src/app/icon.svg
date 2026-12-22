@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="none">
+  <style>.line{stroke:#171717}.tick{stroke:#2a4bd1}@media (prefers-color-scheme:dark){.line{stroke:#ededed}.tick{stroke:#8ea6ff}}</style>
+  <rect class="line" x="1.75" y="1.75" width="16.5" height="16.5" rx="4" stroke-width="1.5"/>
+  <path class="line" d="M5.5 13.5h9" stroke-width="1.5" stroke-linecap="round" opacity=".35"/>
+  <path class="tick" d="M11.5 5.5v8" stroke-width="2" stroke-linecap="round"/>
+</svg>
