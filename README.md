@@ -14,7 +14,7 @@ npm ci
 
 **2. Create the database**
 
-For a new, empty Supabase project, open the SQL Editor and run every file in `supabase/migrations/` in filename order, from `202611160001_foundation.sql` to `202612220012_usernames.sql`. There are twelve, and each runs in its own transaction. To paste them all at once, copy them in PowerShell from the project folder:
+For a new, empty Supabase project, open the SQL Editor and run every file in `supabase/migrations/` in filename order, from `202611160001_foundation.sql` to `202612220013_account_protection.sql`. There are thirteen, and each runs in its own transaction. To paste them all at once, copy them in PowerShell from the project folder:
 
 ```powershell
 Get-Content supabase\migrations\*.sql -Encoding UTF8 | Set-Clipboard
@@ -169,22 +169,32 @@ Commit any changes `git status` lists before pushing, then open a pull request i
 
 `.env.local` is git-ignored and must never be committed. If a key is ever pushed, revoke it with its provider. Deleting the file afterwards does not remove it from history.
 
+## Account security
+
+- **Passwords** are 10 to 12 characters with a letter, a number and a symbol. The rule is in `src/auth-policy.ts` and applies to new passwords only. In Supabase, set the minimum length to 10 and require letters and digits, so the two agree. Supabase stores a one-way hash, never the password.
+- **One account per mailbox.** Aliases such as `name+2@example.com`, or added dots in a Gmail address, count as the same address.
+- **Attempt limits**, kept in the database: 10 sign-in tries per account and network in 15 minutes, 200 per network in 15 minutes, 30 new accounts per network in an hour. They are set in migration 013 and need `TRACKER_WORKER_SERVICE_KEY`. They rely on the host's proxy setting `X-Forwarded-For`, as Vercel does. Supabase has its own limits too, and sees every student as coming from the app's server, so raise its sign-in limit under Authentication → Rate Limits before a whole class joins at once.
+- **Other websites** cannot submit the forms or show the app in a frame.
+- **Encryption.** Supabase encrypts the database on disk and the app connects over HTTPS. Google tokens are encrypted again by the app. Row-level security keeps each student to their own rows. None of this helps if the secret key leaks, so keep it out of the repository and turn on two-step sign-in for your Supabase and GitHub accounts.
+
 ## Existing database
 
 The project's original Supabase database already has migrations 001 to 009. The [hosted migration map](docs/testing/hosted-migrations.json) records 003 to 009 under server-assigned versions. The 001 and 002 schema was there before the ledger, so it has no entries for them. For that reason, do not run `supabase db push` against it.
 
-Three migrations are not in the map and must be applied, in this order, using the SQL Editor:
+Four migrations are not in the map and must be applied, in this order, using the SQL Editor:
 
 1. `202612180010_workspace_reset.sql`, for Settings → Danger zone and the reset script
 2. `202612180011_classroom_completion.sql`, for Classroom sync
 3. `202612220012_usernames.sql`, for creating accounts and username sign-in
+4. `202612220013_account_protection.sql`, for one account per mailbox and limits on repeated attempts
 
 If you are not sure whether they were applied, run this first. A null means that migration is missing:
 
 ```sql
 select to_regprocedure('public.account_reset(text)') as migration_010,
        to_regprocedure('public.block_b_claim_classroom(uuid,boolean)') as migration_011,
-       to_regprocedure('public.account_sign_in_email(text)') as migration_012;
+       to_regprocedure('public.account_sign_in_email(text)') as migration_012,
+       to_regprocedure('public.account_attempt(text,text,boolean)') as migration_013;
 ```
 
 The SQL Editor does not write to the migration ledger, so the map will not list them automatically. `npm run db:types` rebuilds the map from the ledger and refreshes the generated types. It needs `SUPABASE_ACCESS_TOKEN` in your shell.

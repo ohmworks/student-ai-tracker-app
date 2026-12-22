@@ -26,7 +26,7 @@ function close() {
 
 try {
   if (study) await db.exec('create role service_role nologin');
-  await migrate(db, study ? 12 : 6);
+  await migrate(db, study ? 13 : 6);
   await seedSchedule(db);
   await db.query("insert into public.assignments(owner_id,course_id,title,due_at) values ($1,$2,'Complexity worksheet',now()+interval '3 days')",[owner,computing]);
   await identity(db,owner);

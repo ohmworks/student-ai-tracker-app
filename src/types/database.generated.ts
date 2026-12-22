@@ -800,6 +800,11 @@ export type Database = {
         Args: { body: Json; request_key: string }
         Returns: Json
       }
+      account_attempt: {
+        Args: { kind: string; subject: string; succeeded?: boolean }
+        Returns: boolean
+      }
+      account_email_taken: { Args: { address: string }; Returns: boolean }
       account_export: { Args: never; Returns: Json }
       account_rate: { Args: { bucket: string }; Returns: boolean }
       account_reset: { Args: { confirmation: string }; Returns: Json }

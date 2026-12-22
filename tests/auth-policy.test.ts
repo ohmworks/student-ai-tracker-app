@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseUsername, safeReturn } from '../src/auth-policy.ts';
+import { parseUsername, passwordProblem, safeReturn } from '../src/auth-policy.ts';
 
 test('preserves workspace destination and query', () => {
   assert.equal(safeReturn('/app/settings?tab=semesters'), '/app/settings?tab=semesters');
@@ -19,4 +19,13 @@ test('normalizes usernames and refuses anything that could be an email or a path
   for (const value of ['ab', 'a'.repeat(31), '_om', 'om@example.com', 'om singh', 'öm-1', '', null]) {
     assert.equal(parseUsername(value), null);
   }
+});
+
+test('new passwords need 10 to 12 characters with a letter, a number and a symbol', () => {
+  for (const value of ['Blue7river!', 'k9#mTz2!vQ', '12-34-56-7a']) assert.equal(passwordProblem(value), null);
+  for (const value of ['Sh0rt!pas', 'Toolong7river!', 'Blueriver7x', 'Blue-river-', '1234567-90', 'Blue7 river', '', null]) {
+    assert.match(String(passwordProblem(value)), /Use 10 to 12 characters/);
+  }
+  assert.match(String(passwordProblem('Password1!')), /easy to guess/);
+  assert.match(String(passwordProblem('om.singh7!', 'om.singh')), /easy to guess/);
 });

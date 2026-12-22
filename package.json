@@ -12,7 +12,7 @@
     "start": "next start",
     "typecheck": "tsc --noEmit",
     "test": "node --experimental-strip-types --test tests/*.test.ts",
-    "test:db": "node --test tests/database.test.mjs tests/schedule-database.test.mjs tests/study-database.test.mjs tests/reset-database.test.mjs tests/classroom-database.test.mjs tests/username-database.test.mjs",
+    "test:db": "node --test tests/database.test.mjs tests/schedule-database.test.mjs tests/study-database.test.mjs tests/reset-database.test.mjs tests/classroom-database.test.mjs tests/username-database.test.mjs tests/protection-database.test.mjs",
     "test:smoke": "node --test tests/smoke.test.mjs",
     "test:integrations": "node --test tests/provider-runtime.test.mjs tests/study-database.test.mjs tests/classroom-database.test.mjs",
     "verify:live": "node scripts/verify-live-integrations.mjs",

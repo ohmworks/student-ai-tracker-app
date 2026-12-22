@@ -1,6 +1,7 @@
 'use client';
 
 import { useActionState, useState } from 'react';
+import { passwordHint, passwordRule } from '../../auth-policy';
 import { authAction } from './actions';
 
 const labels: Record<string, string> = {
@@ -31,9 +32,10 @@ export function AuthForm({ mode, next, token, type }: { mode: string; next?: str
     {mode === 'login' && <label>Email or username <input name="identifier" autoComplete="username" autoCapitalize="none" spellCheck={false} maxLength={254} defaultValue={entered.identifier} required /></label>}
     {mode === 'register' && <label>Username <input name="username" autoComplete="username" autoCapitalize="none" spellCheck={false} minLength={3} maxLength={30} defaultValue={entered.username} required /></label>}
     {email && <label>Email <input name="email" type="email" autoComplete="email" maxLength={254} defaultValue={entered.email} required /></label>}
-    {password && <label>Password <input name="password" type="password" autoComplete={mode === 'login' ? 'current-password' : 'new-password'} minLength={mode === 'login' ? undefined : 12} required /></label>}
-    {mode === 'reset' && <label>Confirm password <input name="confirm_password" type="password" autoComplete="new-password" minLength={12} required /></label>}
-    {['register', 'reset'].includes(mode) && <p className="hint">Use at least 12 characters</p>}
+    {password && <label>Password <input name="password" type="password" autoComplete={mode === 'login' ? 'current-password' : 'new-password'} pattern={mode === 'login' ? undefined : passwordRule} title={mode === 'login' ? undefined : passwordHint} required /></label>}
+    {mode === 'reset' && <label>Confirm password <input name="confirm_password" type="password" autoComplete="new-password" required /></label>}
+    {['register', 'reset'].includes(mode) && <p className="hint">{passwordHint}</p>}
+    {mode === 'register' && <label className="form-trap" aria-hidden="true">Website <input name="website" tabIndex={-1} autoComplete="off" /></label>}
     <button className={mode === 'google' || mode === 'logout' ? undefined : 'primary'} disabled={pending}>{pending ? pendingLabels[mode] : labels[mode]}</button>
     {state.message && <p role={state.ok ? 'status' : 'alert'}>{state.message}</p>}
   </form>;

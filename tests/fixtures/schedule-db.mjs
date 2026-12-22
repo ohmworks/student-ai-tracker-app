@@ -32,7 +32,7 @@ export async function createDatabase() {
     create role anon nologin;
     create role authenticated nologin;
     create schema auth;
-    create table auth.users(id uuid primary key, email text unique, raw_user_meta_data jsonb);
+    create table auth.users(id uuid primary key, email text unique, raw_user_meta_data jsonb, created_at timestamptz default now());
     create table auth.sessions(id uuid primary key, user_id uuid references auth.users(id) on delete cascade, not_after timestamptz);
     create function auth.jwt() returns jsonb language sql stable as
       $$ select nullif(current_setting('request.jwt.claims',true),'')::jsonb $$;

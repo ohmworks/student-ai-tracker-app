@@ -111,3 +111,6 @@ body:has(> .entry) { background: #f7f4ee; }
   .cover-register-marks, .cover-register-today, .cover-register-dates { display: none; }
   .cover-register-head + .cover-register-dates + .cover-register-row { margin-top: var(--space-4); }
 }
+
+/* Catches form-filling programs. Kept out of view, the tab order and screen readers. */
+.fields .form-trap { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }

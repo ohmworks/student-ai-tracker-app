@@ -7,13 +7,13 @@ import { chromium } from 'playwright-core';
 import { createDatabase, migrate, seedSchedule } from './fixtures/schedule-db.mjs';
 import { localSupabase, samplePassword } from './fixtures/schedule-supabase.mjs';
 
-test('students create an account and sign in with either their username or their email', { timeout: 90000 }, async () => {
+test('students create an account and sign in with either their username or their email', { timeout: 150000 }, async () => {
   await access('.next/BUILD_ID');
   const db = await createDatabase();
   let backend, child, browser;
   try {
     await db.exec('create role service_role nologin');
-    await migrate(db, 12);
+    await migrate(db, 13);
     await seedSchedule(db);
     const workerKey = 'local-worker-key';
     backend = await localSupabase(db, { workerKey });
@@ -30,8 +30,9 @@ test('students create an account and sign in with either their username or their
     browser = await chromium.launch({ headless: true, executablePath: process.env.BROWSER_EXECUTABLE ??
       (process.platform === 'win32' ? 'C:/Program Files/Google/Chrome/Application/chrome.exe' : undefined) });
 
-    const people = [['om.singh', 'om@gmail.test'], ['riya_22', 'riya@college.test'], ['Dev7', 'dev+notes@outlook.test']];
-    for (const [username, email] of people) {
+    const people = [['om.singh', 'om@gmail.com', 'Blue7river!'],
+      ['riya_22', 'riya@college.test', 'k9#mTz2!vQ'], ['Dev7', 'dev+notes@outlook.test', '12-34-56-7a']];
+    for (const [username, email, password] of people) {
       const context = await browser.newContext();
       const page = await context.newPage();
       await page.goto(origin);
@@ -39,7 +40,7 @@ test('students create an account and sign in with either their username or their
       await page.waitForURL(/\/auth\/register/);
       await page.getByRole('textbox', { name: 'Username' }).fill(username);
       await page.getByRole('textbox', { name: 'Email' }).fill(email);
-      await page.getByLabel('Password').fill('a long password ' + username);
+      await page.getByLabel('Password').fill(password);
       await page.getByRole('button', { name: 'Create account' }).click();
       await page.waitForURL(url => url.pathname === '/app');
       assert.ok(await page.getByText(username.toLowerCase(), { exact: true }).first().isVisible());
@@ -55,9 +56,9 @@ test('students create an account and sign in with either their username or their
       await page.getByRole('button', { name: 'Sign in', exact: true }).click();
       return { context, page };
     };
-    for (const [username, email] of people) {
+    for (const [username, email, password] of people) {
       for (const identifier of [username.toUpperCase(), email]) {
-        const { context, page } = await signIn(identifier, 'a long password ' + username);
+        const { context, page } = await signIn(identifier, password);
         await page.waitForURL(url => url.pathname === '/app');
         await context.close();
       }
@@ -68,7 +69,7 @@ test('students create an account and sign in with either their username or their
     await existing.context.close();
 
     // A wrong password and an unknown username look the same.
-    for (const [identifier, password] of [['om.singh', 'wrong password here'], ['nobody.here', 'wrong password here']]) {
+    for (const [identifier, password] of [['om.singh', 'Wrong7guess!'], ['nobody.here', 'Wrong7guess!']]) {
       const { context, page } = await signIn(identifier, password);
       await page.getByText('Unable to sign in with those details.').waitFor();
       assert.equal(await page.getByRole('textbox', { name: 'Email or username' }).inputValue(), identifier);
@@ -77,17 +78,76 @@ test('students create an account and sign in with either their username or their
 
     const page = await browser.newPage();
     await page.goto(origin + '/auth/register');
-    const attempt = async (username, email, message) => {
+    const attempt = async (username, email, message, password = 'Green8leaf?') => {
       await page.getByRole('textbox', { name: 'Username' }).fill(username);
       await page.getByRole('textbox', { name: 'Email' }).fill(email);
-      await page.getByLabel('Password').fill('another long password');
+      await page.getByLabel('Password').fill(password);
       await page.getByRole('button', { name: 'Create account' }).click();
       await page.getByText(message).waitFor();
     };
     await attempt('OM.Singh', 'new@example.test', 'That username is taken. Choose another.');
-    await attempt('new.person', 'om@gmail.test', 'An account with this email already exists. Sign in instead.');
+    await attempt('new.person', 'om@gmail.com', 'An account with this email already exists. Sign in instead.');
     await attempt('new person', 'new@example.test', /Choose a username of 3 to 30/);
+    // An alias that reaches the same inbox is the same address.
+    await attempt('new.person', 'O.M+second@gmail.com', 'An account with this email already exists. Sign in instead.');
+    await attempt('new.person', 'new@example.test', /easy to guess/, 'New.person1');
+    // The browser itself stops a password that breaks the rule, without cutting a longer one short.
+    await page.getByLabel('Password').fill('Toolong7river!');
+    const field = page.getByLabel('Password');
+    assert.equal(await field.inputValue(), 'Toolong7river!');
+    assert.equal(await field.evaluate(input => input.checkValidity()), false);
     assert.equal(await page.getByRole('link', { name: 'Forgot password?' }).count(), 0);
+
+    const users = async () => (await db.query('select count(*)::int as n from auth.users')).rows[0].n;
+    const before = await users();
+    // The server applies the same rule when a program skips the browser's check.
+    await page.locator('form').evaluate(form => { form.noValidate = true; });
+    await attempt('new.person', 'new@example.test', 'Use 10 to 12 characters with a letter, a number and a symbol.', 'Toolong7river!');
+    // A program that fills in the hidden field gets no account.
+    await page.locator('input[name=website]').evaluate(input => { input.value = 'https://spam.example'; });
+    await attempt('new.person', 'new@example.test', 'The account could not be created. Check your details and try again.');
+
+    // Another website cannot submit the form, even with a copy of it.
+    const plain = await (await browser.newContext({ javaScriptEnabled: false })).newPage();
+    await plain.goto(origin + '/auth/register');
+    const copy = await plain.locator('form').evaluate(form => Object.fromEntries(new FormData(form)));
+    const body = { ...copy, username: 'new.person', email: 'new@example.test', password: 'Green8leaf?' };
+    const submit = site => {
+      const form = new FormData();
+      for (const [name, value] of Object.entries(body)) form.set(name, value);
+      return fetch(origin + '/auth/register', { method: 'POST', redirect: 'manual', headers: { Origin: site }, body: form });
+    };
+    for (const site of ['https://spam.example', 'null']) {
+      const response = await submit(site);
+      assert.notEqual(response.status, 303);
+      assert.equal(response.headers.get('set-cookie')?.includes('auth-token') ?? false, false);
+    }
+    assert.equal(await users(), before);
+    // The same request from the app's own address works, so the checks above are what stopped it.
+    assert.equal((await submit(origin)).status, 303);
+    assert.equal(await users(), before + 1);
+    const headers = (await fetch(origin)).headers;
+    assert.equal(headers.get('x-frame-options'), 'DENY');
+    assert.match(headers.get('content-security-policy'), /frame-ancestors 'none'/);
+
+    // Guessing is cut off after ten tries, and then even the right password has to wait.
+    const guesser = await browser.newPage();
+    await guesser.goto(origin + '/auth/login');
+    const guess = async password => {
+      await guesser.getByRole('textbox', { name: 'Email or username' }).fill('riya_22');
+      await guesser.getByLabel('Password').fill(password);
+      const answered = guesser.waitForResponse(response => response.request().method() === 'POST');
+      await guesser.getByRole('button', { name: 'Sign in', exact: true }).click();
+      await answered;
+      await guesser.getByRole('button', { name: 'Sign in', exact: true }).waitFor();
+    };
+    for (let n = 0; n < 10; n++) await guess('Wrong7guess' + n);
+    await guesser.getByText('Unable to sign in with those details.').waitFor();
+    await guess('k9#mTz2!vQ');
+    await guesser.getByText('Too many attempts. Wait 15 minutes and try again.').waitFor();
+    // Other students on the same network are not affected.
+    const neighbour = await signIn('om.singh', 'Blue7river!');
+    await neighbour.page.waitForURL(url => url.pathname === '/app');
   } finally {
     await browser?.close();
     child?.kill();

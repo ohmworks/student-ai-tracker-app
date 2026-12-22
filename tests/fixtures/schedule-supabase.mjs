@@ -26,7 +26,7 @@ const allowedTables = {
 };
 
 const studyProcedures = {
-  account_sign_in_email:['name'], block_b_allow_upload:[], block_b_upload:['student','input'], block_b_claim:[], block_b_tick:['schedule_push'],
+  account_sign_in_email:['name'], account_email_taken:['address'], account_attempt:['kind','subject','succeeded'], block_b_allow_upload:[], block_b_upload:['student','input'], block_b_claim:[], block_b_tick:['schedule_push'],
   block_b_prune:[], block_b_finish_document:['job_id','token','result','code','retry_seconds'],
   block_b_original:['document'], block_b_document_action:['document','action','request_key'],
   block_b_mutate:['request_key','input'], block_b_workspace:['semester','view_name','selected_course'],
