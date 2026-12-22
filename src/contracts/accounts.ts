@@ -6,6 +6,7 @@ export const profileResponse = z.object({
   college: z.string().nullable(), university: z.string().nullable(), course_branch: z.string().nullable(),
   academic_year: z.string().nullable(), enrollment_number: z.string().nullable(),
   attendance_target_bps: z.number().int().min(1).max(10000), reminders_enabled: z.boolean(), active_semester_id: uuid.nullable(),
+  username: z.string().nullable().optional(),
 });
 export const semesterResponse = z.object({
   id: uuid, name: z.string(), starts_on: date, ends_on: date,

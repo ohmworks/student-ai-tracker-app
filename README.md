@@ -1,6 +1,6 @@
 # Student Tracker
 
-A private web app for college students to manage a semester: timetable, attendance and leave planning, deadlines, study plans, subject notes with an AI tutor, and read-only Google Classroom import. It is built with Next.js 16.5, React 19 and Supabase (PostgreSQL and Auth). Each student signs in with an email and password, and database row-level security limits them to their own records.
+A private web app for college students to manage a semester: timetable, attendance and leave planning, deadlines, study plans, subject notes with an AI tutor, and read-only Google Classroom import. It is built with Next.js 16.5, React 19 and Supabase (PostgreSQL and Auth). Students create an account with a username, email and password, sign in with either name, and database row-level security limits them to their own records.
 
 ## Set up in 10 minutes
 
@@ -14,7 +14,13 @@ npm ci
 
 **2. Create the database**
 
-For a new, empty Supabase project, open the SQL Editor and run every file in `supabase/migrations/` in filename order, from `202611160001_foundation.sql` to `202612180011_classroom_completion.sql`. There are eleven, and each runs in its own transaction. With `psql` and Git Bash, use your project's connection string instead:
+For a new, empty Supabase project, open the SQL Editor and run every file in `supabase/migrations/` in filename order, from `202611160001_foundation.sql` to `202612220012_usernames.sql`. There are twelve, and each runs in its own transaction. To paste them all at once, copy them in PowerShell from the project folder:
+
+```powershell
+Get-Content supabase\migrations\*.sql -Encoding UTF8 | Set-Clipboard
+```
+
+With `psql` and Git Bash, use your project's connection string instead:
 
 ```sh
 for f in supabase/migrations/*.sql; do
@@ -24,9 +30,15 @@ done
 
 Already have the project's original database? Do not run them all again. See [Existing database](#existing-database).
 
-**3. Create the student accounts**
+**3. Allow sign-up**
 
-In Supabase, open Authentication → Users → Add user. Enter an email and password and confirm the email automatically. The app rejects unconfirmed accounts. Keep the email provider on, and turn off new sign-ups for a private deployment.
+In Supabase, open Authentication → Sign In / Providers. Keep the email provider and new sign-ups on, and turn **Confirm email** off. Students can then choose Create an account and start straight away, with any email address. Because the address is not checked, someone can register an address that is not theirs; turn Confirm email back on once you have an email sender and `TRACKER_OPEN_AUTH=true`.
+
+Usernames need `TRACKER_WORKER_SERVICE_KEY`, because only the server may match a username to an email address.
+
+For a private deployment, set `TRACKER_SIGN_UP=false`, turn off new sign-ups in Supabase, and add accounts yourself under Authentication → Users → Add user with the email confirmed automatically. Those accounts have no username and sign in with their email.
+
+Without email links there is no Forgot password page. To help a student who is locked out, set a new password for them in Supabase.
 
 **4. Fill in the settings**
 
@@ -38,7 +50,8 @@ Every variable is explained in [`.env.example`](.env.example). What you need dep
 
 | Feature | Variables |
 | --- | --- |
-| Sign-in, timetable, attendance, leave, deadlines, study planner | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `APP_URL` |
+| Email sign-in, timetable, attendance, leave, deadlines, study planner | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `APP_URL` |
+| Creating accounts and username sign-in | the above, plus `TRACKER_WORKER_SERVICE_KEY` |
 | Timetable and notes uploads | the above, `TRACKER_WORKER_SERVICE_KEY`, `TRACKER_CRON_SECRET`, and [the scheduler](#the-scheduler) |
 | Scanned pages and images | the uploads row, plus an AI key |
 | AI tutor | the first row, `TRACKER_WORKER_SERVICE_KEY`, `TRACKER_CRON_SECRET`, and an AI key |
@@ -160,16 +173,18 @@ Commit any changes `git status` lists before pushing, then open a pull request i
 
 The project's original Supabase database already has migrations 001 to 009. The [hosted migration map](docs/testing/hosted-migrations.json) records 003 to 009 under server-assigned versions. The 001 and 002 schema was there before the ledger, so it has no entries for them. For that reason, do not run `supabase db push` against it.
 
-Two migrations are not in the map and must be applied, in this order, using the SQL Editor:
+Three migrations are not in the map and must be applied, in this order, using the SQL Editor:
 
 1. `202612180010_workspace_reset.sql`, for Settings → Danger zone and the reset script
 2. `202612180011_classroom_completion.sql`, for Classroom sync
+3. `202612220012_usernames.sql`, for creating accounts and username sign-in
 
 If you are not sure whether they were applied, run this first. A null means that migration is missing:
 
 ```sql
 select to_regprocedure('public.account_reset(text)') as migration_010,
-       to_regprocedure('public.block_b_claim_classroom(uuid,boolean)') as migration_011;
+       to_regprocedure('public.block_b_claim_classroom(uuid,boolean)') as migration_011,
+       to_regprocedure('public.account_sign_in_email(text)') as migration_012;
 ```
 
 The SQL Editor does not write to the migration ledger, so the map will not list them automatically. `npm run db:types` rebuilds the map from the ledger and refreshes the generated types. It needs `SUPABASE_ACCESS_TOKEN` in your shell.
@@ -184,7 +199,7 @@ node --env-file=.env.local scripts/reset-account-data.mjs --email <email>
 
 That only prints row counts. Add `--execute` to delete the rows. The sign-in and profile are kept.
 
-**Optional account features.** `TRACKER_OPEN_AUTH=true` adds registration, email verification, recovery and Google sign-in. Account deletion needs `TRACKER_ACCOUNT_DELETION_ENABLED=true`, `SUPABASE_ACCOUNT_ADMIN_KEY` and working email codes. Set up both in Supabase first, as described in [authentication](docs/contracts/authentication.md).
+**Optional account features.** `TRACKER_OPEN_AUTH=true` adds email verification, password recovery and Google sign-in. Account deletion needs `TRACKER_ACCOUNT_DELETION_ENABLED=true`, `SUPABASE_ACCOUNT_ADMIN_KEY` and working email codes. Set up both in Supabase first, as described in [authentication](docs/contracts/authentication.md).
 
 **Hosted checks.** `npm run test:hosted` and `npm run test:hosted:sql` run against a real Supabase project. Use disposable accounts and data. They need `SUPABASE_ACCESS_TOKEN`, and the first also needs `TEST_EMAIL_A` and `TEST_PASSWORD_A`.
 

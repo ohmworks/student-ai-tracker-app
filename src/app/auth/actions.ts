@@ -3,8 +3,9 @@
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { z } from 'zod';
-import { appOrigin, safeReturn } from '../../auth-policy';
-import { openAuthEnabled } from '../../server/environment';
+import { appOrigin, parseUsername, safeReturn } from '../../auth-policy';
+import { openAuthEnabled, signUpEnabled } from '../../server/environment';
+import { emailForUsername } from '../../server/usernames';
 import { createStudentClient } from '../../server/supabase';
 import { recoveryClient, recoveryCookie, returnCookie, shortCookie, tokenDigest, validActionOrigin } from '../../server/auth-flow';
 
@@ -17,11 +18,13 @@ export type AuthResult = { message: string; ok?: boolean };
 
 export async function authAction(_state: AuthResult, form: FormData): Promise<AuthResult> {
   let destination: string | undefined;
+  let signedIn = false;
   try {
     if (!await validActionOrigin()) return { message: 'This request was denied. Reload the page and retry.' };
     const mode = form.get('mode');
     const open = openAuthEnabled();
-    if (!open && mode !== 'login' && mode !== 'logout') return { message: 'Use your preset student account to sign in.' };
+    const allowed = mode === 'login' || mode === 'logout' || (mode === 'register' ? signUpEnabled() : open);
+    if (!allowed) return { message: 'This option is turned off. Sign in with your existing account.' };
     const next = safeReturn(form.get('next'));
     const password = form.get('password');
     const origin = appOrigin();
@@ -65,22 +68,43 @@ export async function authAction(_state: AuthResult, form: FormData): Promise<Au
       if (signOut.error) return { message: 'Password updated. Session revocation could not be confirmed. Sign out and sign in again.' };
       destination = '/auth/login?notice=reset';
     } else {
-      const email = emailSchema.safeParse(String(form.get('email') ?? '').trim());
-      if (!email.success) return { message: 'Enter a valid email address.' };
       if (mode === 'login') {
+        const identifier = String(form.get('identifier') ?? '').trim();
+        const byEmail = identifier.includes('@');
+        const username = parseUsername(identifier);
+        if (byEmail ? !emailSchema.safeParse(identifier).success : !username) return { message: 'Enter your email address or username.' };
         if (typeof password !== 'string' || !password || password.length > 1024) return { message: 'Enter your password.' };
-        const { error } = await db.auth.signInWithPassword({ email: email.data, password });
-        if (error?.code === 'email_not_confirmed') return { message: open ? 'Check your inbox or request another verification email.' : 'Ask the demo organizer to confirm your account.' };
+        let address: string | null = identifier;
+        if (!byEmail && username) {
+          try { address = await emailForUsername(username); }
+          catch { return { message: 'Username sign-in is unavailable. Use your email address instead.' }; }
+        }
+        // An unknown username gets the same answer as a wrong password.
+        if (!address) return { message: 'Unable to sign in with those details.' };
+        const { error } = await db.auth.signInWithPassword({ email: address, password });
+        if (error?.code === 'email_not_confirmed') return { message: open ? 'Check your inbox or request another verification email.' : 'This account’s email is not confirmed yet. Ask the app’s administrator to confirm it.' };
         if (error?.status === 429) return { message: 'Too many attempts. Wait before trying again.' };
         if (error && (!error.status || error.status >= 500)) return { message: unavailable };
         if (error) return { message: 'Unable to sign in with those details.' };
         destination = next;
       } else {
+        const email = emailSchema.safeParse(String(form.get('email') ?? '').trim());
+        if (!email.success) return { message: 'Enter a valid email address.' };
         let error;
         if (mode === 'register') {
-          if (!passwordSchema.safeParse(password).success) return { message: 'Use at least 12 characters and at most 72 UTF-8 bytes.' };
-          ({ error } = await db.auth.signUp({ email: email.data, password: String(password), options: { emailRedirectTo: origin + '/auth/confirm' } }));
-          jar.set(returnCookie, next, shortCookie(3600));
+          const username = parseUsername(form.get('username'));
+          if (!username) return { message: 'Choose a username of 3 to 30 letters, numbers, dots or underscores, starting with a letter or number.' };
+          if (!passwordSchema.safeParse(password).success) return { message: 'Use a password of at least 12 characters and at most 72 UTF-8 bytes.' };
+          if (await emailForUsername(username)) return { message: 'That username is taken. Choose another.' };
+          const signUp = await db.auth.signUp({ email: email.data, password: String(password),
+            options: { data: { username }, emailRedirectTo: origin + '/auth/confirm' } });
+          error = signUp.error;
+          if (error?.code === 'user_already_exists' || error?.code === 'email_exists') return { message: 'An account with this email already exists. Sign in instead.' };
+          if (error?.code === 'weak_password') return { message: 'Choose a stronger password.' };
+          if (error?.code === 'signup_disabled') return { message: 'New accounts are turned off.' };
+          // With email confirmation off in Supabase, the new account is signed in straight away.
+          signedIn = !error && !!signUp.data.session;
+          if (!signedIn) jar.set(returnCookie, next, shortCookie(3600));
         } else if (mode === 'resend') {
           ({ error } = await db.auth.resend({ type: 'signup', email: email.data, options: { emailRedirectTo: origin + '/auth/confirm' } }));
           jar.set(returnCookie, next, shortCookie(3600));
@@ -91,7 +115,9 @@ export async function authAction(_state: AuthResult, form: FormData): Promise<Au
         }
         if (error?.status === 429) return { message: 'Wait before requesting another email.' };
         if (error && (!error.status || error.status >= 500)) return { message: unavailable };
-        return { ok: true, message: 'If this address is eligible, an email will arrive shortly. Wait before requesting another.' };
+        if (error && mode === 'register') return { message: 'The account could not be created. Check your details and try again.' };
+        if (!signedIn) return { ok: true, message: 'If this address is eligible, an email will arrive shortly. Wait before requesting another.' };
+        destination = next;
       }
     }
   } catch {

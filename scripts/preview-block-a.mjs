@@ -26,7 +26,7 @@ function close() {
 
 try {
   if (study) await db.exec('create role service_role nologin');
-  await migrate(db, study ? 11 : 6);
+  await migrate(db, study ? 12 : 6);
   await seedSchedule(db);
   await db.query("insert into public.assignments(owner_id,course_id,title,due_at) values ($1,$2,'Complexity worksheet',now()+interval '3 days')",[owner,computing]);
   await identity(db,owner);
@@ -45,7 +45,7 @@ try {
   backend=await localSupabase(db, study ? { workerKey } : undefined);
   app=spawn(process.execPath,['node_modules/next/dist/bin/next',dev ? 'dev' : 'start','--hostname','localhost','--port',String(port)],{
     windowsHide:true,stdio:'inherit',env:{...process.env,APP_URL:origin,NEXT_TELEMETRY_DISABLED:'1',
-      TRACKER_OPEN_AUTH:'false',TRACKER_ACCOUNT_DELETION_ENABLED:'false',
+      TRACKER_OPEN_AUTH:'false',TRACKER_SIGN_UP:study ? 'true' : 'false',TRACKER_ACCOUNT_DELETION_ENABLED:'false',
       TRACKER_WORKER_SERVICE_KEY:study ? workerKey : '', TRACKER_CRON_SECRET:study ? cronSecret : '',
       ANTHROPIC_API_KEY:'',ANTHROPIC_MODEL:'',AI_PROVIDER:'',AI_API_KEY:'',GEMINI_API_KEY:'',GROQ_API_KEY:'',OPENROUTER_API_KEY:'',TRACKER_GOOGLE_CLIENT_ID:'',TRACKER_GOOGLE_CLIENT_SECRET:'',
       TRACKER_VAPID_PUBLIC_KEY:'',TRACKER_VAPID_PRIVATE_KEY:'',TRACKER_VAPID_SUBJECT:'',

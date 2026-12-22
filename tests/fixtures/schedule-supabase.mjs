@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
 import { identity, other, owner, rpc, sessionFor } from './schedule-db.mjs';
 
@@ -8,7 +9,7 @@ const fixtureUsers = {
 export const samplePassword = 'browser-fixture-only';
 const encode = value => Buffer.from(JSON.stringify(value)).toString('base64url');
 const clock = () => Math.floor(Date.now()/1000);
-const user = id => ({ id,email:Object.keys(fixtureUsers).find(email=>fixtureUsers[email]===id),
+const user = (id,email) => ({ id,email,
   email_confirmed_at:new Date().toISOString(),aud:'authenticated',role:'authenticated',
   app_metadata:{provider:'email'},user_metadata:{} });
 const access = id => [encode({alg:'HS256'}),encode({sub:id,session_id:sessionFor(id),exp:clock()+3600}),'fixture'].join('.');
@@ -25,7 +26,7 @@ const allowedTables = {
 };
 
 const studyProcedures = {
-  block_b_allow_upload:[], block_b_upload:['student','input'], block_b_claim:[], block_b_tick:['schedule_push'],
+  account_sign_in_email:['name'], block_b_allow_upload:[], block_b_upload:['student','input'], block_b_claim:[], block_b_tick:['schedule_push'],
   block_b_prune:[], block_b_finish_document:['job_id','token','result','code','retry_seconds'],
   block_b_original:['document'], block_b_document_action:['document','action','request_key'],
   block_b_mutate:['request_key','input'], block_b_workspace:['semester','view_name','selected_course'],
@@ -36,6 +37,13 @@ const studyProcedures = {
 export async function localSupabase(db, { workerKey } = {}) {
   let waitForDb = Promise.resolve();
   const activeTokens = new Map();
+  const accounts = new Map(Object.entries(fixtureUsers).map(([email,id])=>[email,{id,password:samplePassword}]));
+  const emailFor = id => [...accounts].find(([,account])=>account.id===id)?.[0];
+  const issue = id => {
+    const issued = access(id);
+    activeTokens.set('Bearer '+issued,id);
+    return { access_token:issued,refresh_token:'browser-fixture',token_type:'bearer',expires_in:3600,expires_at:clock()+3600,user:user(id,emailFor(id)) };
+  };
   const backend = createServer(async (request,response)=>{
     const url = new URL(request.url,'http://localhost');
     const send = (value,status=200)=>{
@@ -49,16 +57,28 @@ export async function localSupabase(db, { workerKey } = {}) {
     };
     if (url.pathname==='/auth/v1/token') {
       const input = await body();
-      const id = fixtureUsers[input.email];
-      if (!id || input.password!==samplePassword) return send({code:'invalid_credentials',message:'Invalid credentials'},400);
-      const issued = access(id);
-      activeTokens.set('Bearer '+issued,id);
-      return send({ access_token:issued,refresh_token:'browser-fixture',token_type:'bearer',expires_in:3600,expires_at:clock()+3600,user:user(id) });
+      const account = accounts.get(input.email);
+      if (!account || input.password!==account.password) return send({code:'invalid_credentials',message:'Invalid credentials'},400);
+      return send(issue(account.id));
+    }
+    if (url.pathname==='/auth/v1/signup') {
+      // Mirrors Supabase with email confirmation off: the new account gets a session at once.
+      const input = await body();
+      if (accounts.has(input.email)) return send({code:422,error_code:'user_already_exists',msg:'User already registered'},422);
+      const id = randomUUID();
+      const created = waitForDb.then(()=>db.transaction(async tx=>{
+        await tx.query('insert into auth.users(id,email,raw_user_meta_data) values ($1,$2,$3::jsonb)',[id,input.email,JSON.stringify(input.data ?? {})]);
+        await tx.query('insert into auth.sessions(id,user_id) values ($1,$2)',[sessionFor(id),id]);
+      }));
+      waitForDb = created.catch(()=>{});
+      try { await created; } catch { return send({code:'unexpected_failure',message:'Database error saving new user'},500); }
+      accounts.set(input.email,{id,password:input.password});
+      return send(issue(id));
     }
     const actor = activeTokens.get(request.headers.authorization);
     const worker = workerKey && request.headers.authorization === 'Bearer '+workerKey;
     if (!actor && !worker) return send({code:'bad_jwt',message:'No browser fixture session'},401);
-    if (url.pathname==='/auth/v1/user') return send(user(actor));
+    if (url.pathname==='/auth/v1/user') return send(user(actor,emailFor(actor)));
     if (url.pathname==='/auth/v1/logout') { activeTokens.delete(request.headers.authorization); response.writeHead(204); return response.end(); }
     const [kind, name] = url.pathname.slice('/rest/v1/'.length).split('/');
     const result = waitForDb.then(async ()=>{

@@ -8,6 +8,12 @@ export function supabaseConnection(): { url: string | undefined; key: string | u
   };
 }
 
+/** Students can create an account unless this is switched off. Supabase's own sign-up setting also applies. */
+export function signUpEnabled() {
+  return process.env.TRACKER_SIGN_UP !== 'false';
+}
+
+/** Email links (verification, password recovery) and Google sign-in, which need extra setup in Supabase. */
 export function openAuthEnabled() {
   return process.env.TRACKER_OPEN_AUTH === 'true';
 }

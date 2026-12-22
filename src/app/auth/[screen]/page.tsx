@@ -2,7 +2,7 @@ import { notFound, redirect } from 'next/navigation';
 import { safeReturn } from '../../../auth-policy';
 import { authenticatedStudent } from '../../../server/auth';
 import { recoveryClient } from '../../../server/auth-flow';
-import { openAuthEnabled } from '../../../server/environment';
+import { openAuthEnabled, signUpEnabled } from '../../../server/environment';
 import { AuthForm } from '../auth-form';
 import { SessionEnded } from '../../app/session-watch';
 import { EntryFrame } from '../../cover/entry';
@@ -28,7 +28,8 @@ export default async function AuthPage({ params, searchParams }: {
   const query = await searchParams;
   const next = safeReturn(query.next);
   const open = openAuthEnabled();
-  if (!open && screen!=='login') redirect('/auth/login?next='+encodeURIComponent(next));
+  const signUp = signUpEnabled();
+  if (screen!=='login' && !(screen==='register' ? signUp : open)) redirect('/auth/login?next='+encodeURIComponent(next));
   if (screen==='login' || screen==='register') {
     const student = await authenticatedStudent().catch(()=>null);
     if (student) redirect(next);
@@ -39,7 +40,7 @@ export default async function AuthPage({ params, searchParams }: {
   return <EntryFrame>
     {screen==='login' && ['signed-out','reset','deleted'].includes(String(query.notice)) && <SessionEnded />}
     <h1>{titles[screen as keyof typeof titles]}</h1>
-    {screen==='login' && <p>Use the email and password for your account.</p>}
+    {screen==='login' && <p>Use your email or username, and your password.</p>}
     {typeof query.notice==='string' && Object.hasOwn(notices,query.notice) &&
       <p className={query.notice==='callback'?'notice':'notice success'} role="status">{notices[query.notice]}</p>}
     {screen==='confirm' && validLink && <p>Continue only if you requested this email.</p>}
@@ -48,8 +49,8 @@ export default async function AuthPage({ params, searchParams }: {
         type={typeof query.type==='string' ? query.type : undefined} />
       : <p role="alert">This link is invalid or has expired. Request a new email below.</p>}
     {open && screen==='login' && <AuthForm mode="google" next={next} />}
-    {open && <nav aria-label="Account help" className="account-nav">
-      {Object.entries({login:'Sign in',register:'Create an account',resend:'Verify email',forgot:'Forgot password?'}).filter(([key])=>key!==screen)
+    {(open || signUp) && <nav aria-label="Account help" className="account-nav">
+      {Object.entries({login:'Sign in',register:'Create an account',resend:'Verify email',forgot:'Forgot password?'}).filter(([key])=>key!==screen && (key==='login' || (key==='register' ? signUp : open)))
         .map(([key,label])=><EntryLink key={key} href={'/auth/'+key+'?next='+encodeURIComponent(next)}>{label}</EntryLink>)}
     </nav>}
   </EntryFrame>;

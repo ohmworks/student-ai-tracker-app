@@ -37,7 +37,7 @@ test('Chrome demo sign-in, weekly planning, bulk attendance, dashboard and leave
     const port = 3421;
     const origin = 'http://localhost:'+port;
     child = spawn(process.execPath,['node_modules/next/dist/bin/next','start','--port',String(port)],{
-      windowsHide:true,stdio:['ignore','ignore','pipe'],env:{...process.env,APP_URL:origin,TRACKER_OPEN_AUTH:'false',
+      windowsHide:true,stdio:['ignore','ignore','pipe'],env:{...process.env,APP_URL:origin,TRACKER_OPEN_AUTH:'false',TRACKER_SIGN_UP:'false',
         TRACKER_ACCOUNT_DELETION_ENABLED:'false',NEXT_TELEMETRY_DISABLED:'1',
         NEXT_PUBLIC_SUPABASE_URL:'http://127.0.0.1:'+backend.address().port,NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:'browser-fixture'},
     });

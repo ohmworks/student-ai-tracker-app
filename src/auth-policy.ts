@@ -5,6 +5,12 @@ export function safeReturn(value: unknown) {
     ? url.pathname + url.search : '/app';
 }
 
+/** Matches the database rule in migration 012. It has no @, so a username never looks like an email address. */
+export function parseUsername(value: unknown) {
+  const name = String(value ?? '').trim().toLowerCase();
+  return /^[a-z0-9][a-z0-9._]{2,29}$/.test(name) ? name : null;
+}
+
 export function appOrigin() {
   const configured = process.env.APP_URL;
   if (!configured) throw new Error('APP_URL is required');

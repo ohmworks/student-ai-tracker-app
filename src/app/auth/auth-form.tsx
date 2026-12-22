@@ -15,16 +15,22 @@ const pendingLabels: Record<string, string> = {
 
 export function AuthForm({ mode, next, token, type }: { mode: string; next?: string; token?: string; type?: string }) {
   const [state, submit, pending] = useActionState(authAction, { message: '' });
-  // React clears the form after each attempt. Keep the address so only the password is retyped.
-  const [address, setAddress] = useState('');
-  const email = ['login', 'register', 'forgot', 'resend'].includes(mode);
+  // React clears the form after each attempt. Keep the names so only the password is retyped.
+  const [entered, setEntered] = useState({ identifier: '', username: '', email: '' });
+  const email = ['register', 'forgot', 'resend'].includes(mode);
   const password = ['login', 'register', 'reset'].includes(mode);
-  return <form action={submit} className="fields" onSubmit={event => setAddress(String(new FormData(event.currentTarget).get('email') ?? ''))}>
+  return <form action={submit} className="fields" onSubmit={event => {
+    const values = new FormData(event.currentTarget);
+    const value = (name: string) => String(values.get(name) ?? '');
+    setEntered({ identifier: value('identifier'), username: value('username'), email: value('email') });
+  }}>
     <input type="hidden" name="mode" value={mode} />
     {next && <input type="hidden" name="next" value={next} />}
     {token && <input type="hidden" name="token_hash" value={token} />}
     {type && <input type="hidden" name="type" value={type} />}
-    {email && <label>Email <input name="email" type="email" autoComplete="email" maxLength={254} defaultValue={address} required /></label>}
+    {mode === 'login' && <label>Email or username <input name="identifier" autoComplete="username" autoCapitalize="none" spellCheck={false} maxLength={254} defaultValue={entered.identifier} required /></label>}
+    {mode === 'register' && <label>Username <input name="username" autoComplete="username" autoCapitalize="none" spellCheck={false} minLength={3} maxLength={30} defaultValue={entered.username} required /></label>}
+    {email && <label>Email <input name="email" type="email" autoComplete="email" maxLength={254} defaultValue={entered.email} required /></label>}
     {password && <label>Password <input name="password" type="password" autoComplete={mode === 'login' ? 'current-password' : 'new-password'} minLength={mode === 'login' ? undefined : 12} required /></label>}
     {mode === 'reset' && <label>Confirm password <input name="confirm_password" type="password" autoComplete="new-password" minLength={12} required /></label>}
     {['register', 'reset'].includes(mode) && <p className="hint">Use at least 12 characters</p>}

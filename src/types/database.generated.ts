@@ -670,6 +670,7 @@ export type Database = {
           timezone: string
           university: string | null
           updated_at: string
+          username: string | null
         }
         Insert: {
           academic_year?: string | null
@@ -685,6 +686,7 @@ export type Database = {
           timezone?: string
           university?: string | null
           updated_at?: string
+          username?: string | null
         }
         Update: {
           academic_year?: string | null
@@ -700,6 +702,7 @@ export type Database = {
           timezone?: string
           university?: string | null
           updated_at?: string
+          username?: string | null
         }
         Relationships: [
           {
@@ -801,6 +804,7 @@ export type Database = {
       account_rate: { Args: { bucket: string }; Returns: boolean }
       account_reset: { Args: { confirmation: string }; Returns: Json }
       account_session_live: { Args: never; Returns: boolean }
+      account_sign_in_email: { Args: { name: string }; Returns: string }
       account_workspace_counts: { Args: never; Returns: Json }
       account_write: {
         Args: { body: Json; operation: string; request_key: string }
