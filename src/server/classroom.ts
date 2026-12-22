@@ -6,6 +6,10 @@ import { ProviderError } from './ai-provider';
 
 const scopes = ['openid','https://www.googleapis.com/auth/classroom.courses.readonly',
   'https://www.googleapis.com/auth/classroom.coursework.me.readonly'];
+// Google may name a granted permission differently from the request; any name in a row covers that row.
+const accepted = [['classroom.courses.readonly','classroom.courses'],
+  ['classroom.coursework.me.readonly','classroom.coursework.me','classroom.student-submissions.me.readonly']]
+  .map(names => names.map(name => 'https://www.googleapis.com/auth/'+name));
 const callback = () => new URL('/api/v1/classroom/callback', appOrigin()).href;
 const tokenEndpoint = 'https://oauth2.googleapis.com/token';
 const tokenSchema = z.object({ access_token: z.string().min(1), refresh_token: z.string().min(1).optional(), scope: z.string().optional() });
@@ -76,7 +80,9 @@ export async function exchangeGoogle(code: string, verifier: string, owner: stri
   if (!grant.refresh_token) throw new ProviderError('reconnect');
   // Granular consent lets a student untick a scope; an incomplete grant cannot sync.
   const granted = new Set(grant.scope?.split(' ') ?? scopes);
-  if (scopes.some(scope => !granted.has(scope))) {
+  if (accepted.some(names => !names.some(name => granted.has(name)))) {
+    // Permission names only, so a failed connection can be diagnosed. Never log the tokens.
+    console.warn('Classroom connection refused. Google granted: '+[...granted].join(' '));
     await googleFetch('https://oauth2.googleapis.com/revoke', { method: 'POST', body: new URLSearchParams({ token: grant.refresh_token }) },
       signal).catch(() => {});
     throw new ProviderError('google_scope');

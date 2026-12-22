@@ -369,14 +369,23 @@ test('Classroom sync reports complete courses, catalog details, safe error codes
   await assert.rejects(syncGoogle({ credential, generation: 'g', mappings: [] }, 'owner', async () => {}), error => error.code === 'reconnect');
 
   const revoked = [];
+  const warnings = [];
+  t.mock.method(console, 'warn', value => warnings.push(value));
   globalThis.fetch = async (url, init) => {
     const path = new URL(url).pathname;
-    if (path === '/token') return Response.json({ access_token: 'a', refresh_token: 'r', scope: 'openid https://www.googleapis.com/auth/classroom.courses.readonly' });
+    if (path === '/token') return Response.json({ access_token: 'secret-access', refresh_token: 'secret-refresh', scope: 'openid https://www.googleapis.com/auth/classroom.courses.readonly' });
     if (path === '/revoke') { revoked.push(init.body.get('token')); return new Response(null); }
     return Response.json({ sub: 'subject' });
   };
   await assert.rejects(exchangeGoogle('code', 'v'.repeat(48), 'owner'), error => error.code === 'google_scope');
-  assert.deepEqual(revoked, ['r'], 'an incomplete grant is revoked instead of stored');
+  assert.deepEqual(revoked, ['secret-refresh'], 'an incomplete grant is revoked instead of stored');
+  assert.equal(warnings.length, 1);
+  assert.match(warnings[0], /classroom\.courses\.readonly$/);
+  assert.doesNotMatch(warnings[0], /secret-access|secret-refresh/);
+  globalThis.fetch = async url => new URL(url).pathname === '/token'
+    ? Response.json({ access_token: 'a', refresh_token: 'r',
+      scope: scopes.replace('coursework.me.readonly', 'student-submissions.me.readonly') }) : Response.json({ sub: 'renamed' });
+  assert.equal((await exchangeGoogle('code', 'v'.repeat(48), 'owner')).subject, 'renamed', 'an equivalent permission name is accepted');
   globalThis.fetch = async url => new URL(url).pathname === '/token'
     ? Response.json({ access_token: 'a', refresh_token: 'r', scope: scopes }) : Response.json({ sub: 'subject' });
   const grant = await exchangeGoogle('code', 'v'.repeat(48), 'owner');
