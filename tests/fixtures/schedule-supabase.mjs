@@ -38,9 +38,10 @@ export async function localSupabase(db, { workerKey, confirmEmail = false } = {}
   let waitForDb = Promise.resolve();
   const activeTokens = new Map();
   const accounts = new Map(Object.entries(fixtureUsers).map(([email,id])=>[email,{id,password:samplePassword}]));
-  // With confirmEmail on, links that Supabase would email are collected here instead.
+  // With confirmEmail on, the links and codes that Supabase would email are collected here instead.
   const mail = [];
-  const sendLink = (email,type) => mail.push({ email,type,token:randomUUID().replaceAll('-','') });
+  const sendLink = (email,type) => mail.push({ email,type,token:randomUUID().replaceAll('-',''),
+    code:String(Math.floor(Math.random()*1e6)).padStart(6,'0') });
   const emailFor = id => [...accounts].find(([,account])=>account.id===id)?.[0];
   const issue = id => {
     const issued = access(id);
@@ -72,7 +73,9 @@ export async function localSupabase(db, { workerKey, confirmEmail = false } = {}
     }
     if (url.pathname==='/auth/v1/verify') {
       const input = await body();
-      const index = mail.findIndex(item=>item.token===input.token_hash && item.type===input.type);
+      // An email holds a link (token_hash) and a code (email + token). Either one uses it up.
+      const index = mail.findIndex(item=>item.type===input.type &&
+        (input.token_hash ? item.token===input.token_hash : item.email===input.email && item.code===input.token));
       if (index<0) return send({code:403,error_code:'otp_expired',msg:'Email link is invalid or has expired'},403);
       const account = accounts.get(mail.splice(index,1)[0].email);
       account.unconfirmed = false;

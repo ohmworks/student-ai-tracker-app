@@ -6,6 +6,8 @@ import { createStudentClient } from './supabase';
 
 export const recoveryCookie = 'tracker-recovery';
 export const returnCookie = 'tracker-return';
+/** The address waiting for its sign-up code, so the code screen can fill it in. Only sent to /auth pages. */
+export const verifyCookie = 'tracker-verify';
 
 export const shortCookie = (maxAge: number) => ({
   httpOnly: true, sameSite: 'lax' as const, secure: process.env.NODE_ENV === 'production',

@@ -8,12 +8,13 @@ import { emailLinksEnabled, openAuthEnabled, signUpEnabled } from '../../server/
 import { emailForUsername } from '../../server/usernames';
 import { clearAttempts, countAttempt, emailTaken, networkAddress } from '../../server/account-guard';
 import { createStudentClient } from '../../server/supabase';
-import { recoveryClient, recoveryCookie, returnCookie, shortCookie, tokenDigest, validActionOrigin } from '../../server/auth-flow';
+import { recoveryClient, recoveryCookie, returnCookie, shortCookie, tokenDigest, validActionOrigin, verifyCookie } from '../../server/auth-flow';
 
 const emailSchema = z.email().max(254);
 const unavailable = 'Sign-in services are temporarily unavailable. Try again.';
 const slowDown = 'Too many attempts. Wait 15 minutes and try again.';
 const invalidLink = 'This link is invalid or has expired. Request a new email.';
+const wrongCode = 'That code is wrong or has expired. Check the newest email, or send a new code.';
 
 export type AuthResult = { message: string; ok?: boolean };
 
@@ -24,7 +25,9 @@ export async function authAction(_state: AuthResult, form: FormData): Promise<Au
     if (!await validActionOrigin()) return { message: 'This request was denied. Reload the page and retry.' };
     const mode = form.get('mode');
     const links = emailLinksEnabled();
-    const allowed = mode === 'login' || mode === 'logout' || (mode === 'register' ? signUpEnabled() : mode === 'google' ? openAuthEnabled() : links);
+    const allowed = mode === 'login' || mode === 'logout' || (mode === 'register' ? signUpEnabled() : mode === 'google' ? openAuthEnabled()
+      // A new account confirms its email with a code, so the code steps work whenever sign-up does.
+      : mode === 'verify' || mode === 'resend' ? links || signUpEnabled() : links);
     if (!allowed) return { message: 'This option is turned off. Sign in with your existing account.' };
     const next = safeReturn(form.get('next'));
     const password = form.get('password');
@@ -58,6 +61,23 @@ export async function authAction(_state: AuthResult, form: FormData): Promise<Au
         destination = safeReturn(jar.get(returnCookie)?.value);
         jar.set(returnCookie, '', shortCookie(0));
       }
+    } else if (mode === 'verify') {
+      const email = emailSchema.safeParse(String(form.get('email') ?? '').trim());
+      if (!email.success) return { message: 'Enter the email address you signed up with.' };
+      const code = String(form.get('code') ?? '').replace(/\s/g, '');
+      if (!/^\d{6,10}$/.test(code)) return { message: 'Enter the code from the email. It is 6 to 10 digits.' };
+      // Guessing codes counts like guessing passwords.
+      const counted = !!process.env.TRACKER_WORKER_SERVICE_KEY;
+      const person = 'code\0' + email.data.toLowerCase() + '\0' + await networkAddress();
+      if (counted && !await countAttempt('sign_in', person).catch(() => true)) return { message: slowDown };
+      const { data, error } = await db.auth.verifyOtp({ type: 'email', email: email.data, token: code });
+      if (error?.status === 429) return { message: 'Too many attempts. Wait before trying again.' };
+      if (error && (!error.status || error.status >= 500)) return { message: unavailable };
+      if (error || !data.session) return { message: wrongCode };
+      if (counted) await clearAttempts('sign_in', person).catch(() => undefined);
+      jar.set(verifyCookie, '', shortCookie(0));
+      destination = safeReturn(jar.get(returnCookie)?.value);
+      jar.set(returnCookie, '', shortCookie(0));
     } else if (mode === 'reset') {
       const problem = passwordProblem(password);
       if (problem) return { message: problem };
@@ -91,12 +111,18 @@ export async function authAction(_state: AuthResult, form: FormData): Promise<Au
         const person = address.toLowerCase() + '\0' + network;
         if (counted && !await countAttempt('sign_in', person).catch(() => true)) return { message: slowDown };
         const { error } = await db.auth.signInWithPassword({ email: address, password });
-        if (error?.code === 'email_not_confirmed') return { message: links ? 'Confirm your email first. Use the link we sent, or choose Verify email for a new one.' : 'This account’s email is not confirmed yet. Ask the app’s administrator to confirm it.' };
-        if (error?.status === 429) return { message: 'Too many attempts. Wait before trying again.' };
-        if (error && (!error.status || error.status >= 500)) return { message: unavailable };
-        if (error) return { message: 'Unable to sign in with those details.' };
-        if (counted) await clearAttempts('sign_in', person).catch(() => undefined);
-        destination = next;
+        if (error?.code === 'email_not_confirmed') {
+          // Only the right password gets this far, so it tells a stranger nothing new.
+          jar.set(verifyCookie, address, shortCookie(3600));
+          jar.set(returnCookie, next, shortCookie(3600));
+          destination = '/auth/verify?notice=unconfirmed';
+        } else {
+          if (error?.status === 429) return { message: 'Too many attempts. Wait before trying again.' };
+          if (error && (!error.status || error.status >= 500)) return { message: unavailable };
+          if (error) return { message: 'Unable to sign in with those details.' };
+          if (counted) await clearAttempts('sign_in', person).catch(() => undefined);
+          destination = next;
+        }
       } else {
         const email = emailSchema.safeParse(String(form.get('email') ?? '').trim());
         if (!email.success) return { message: 'Enter a valid email address.' };
@@ -119,12 +145,16 @@ export async function authAction(_state: AuthResult, form: FormData): Promise<Au
           if (error?.code === 'signup_disabled') return { message: 'New accounts are turned off.' };
           // With email confirmation off in Supabase, the new account is signed in straight away.
           signedIn = !error && !!signUp.data.session;
-          if (!signedIn) jar.set(returnCookie, next, shortCookie(3600));
+          if (!signedIn) {
+            jar.set(returnCookie, next, shortCookie(3600));
+            jar.set(verifyCookie, email.data, shortCookie(3600));
+          }
         } else if (process.env.TRACKER_WORKER_SERVICE_KEY && !await countAttempt('email_network', await networkAddress()).catch(() => true)) {
           return { message: 'Too many emails requested. Wait an hour and try again.' };
         } else if (mode === 'resend') {
           ({ error } = await db.auth.resend({ type: 'signup', email: email.data, options: { emailRedirectTo: origin + '/auth/confirm' } }));
           jar.set(returnCookie, next, shortCookie(3600));
+          jar.set(verifyCookie, email.data, shortCookie(3600));
         } else if (mode === 'forgot') {
           ({ error } = await db.auth.resetPasswordForEmail(email.data, { redirectTo: origin + '/auth/confirm' }));
         } else {
@@ -133,9 +163,10 @@ export async function authAction(_state: AuthResult, form: FormData): Promise<Au
         if (error?.status === 429) return { message: 'Wait before requesting another email.' };
         if (error && (!error.status || error.status >= 500)) return { message: unavailable };
         if (error && mode === 'register') return { message: 'The account could not be created. Check your details and try again.' };
-        if (mode === 'register' && !signedIn) return { ok: true, message: 'Almost done. Open the link we sent to your email to finish. If it is not there in a few minutes, check spam.' };
-        if (!signedIn) return { ok: true, message: 'If this address is eligible, an email will arrive shortly. Wait before requesting another.' };
-        destination = next;
+        // Sign-up and resend both lead to the code screen, whether or not the address has an account waiting.
+        if (!signedIn && (mode === 'register' || mode === 'resend')) destination = '/auth/verify?notice=sent';
+        else if (!signedIn) return { ok: true, message: 'If this address is eligible, an email will arrive shortly. Wait before requesting another.' };
+        else destination = next;
       }
     }
   } catch {

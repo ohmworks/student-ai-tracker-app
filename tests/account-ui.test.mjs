@@ -162,7 +162,7 @@ test('students create an account and sign in with either their username or their
     await neighbour.page.waitForURL(url => url.pathname === '/app');
   }));
 
-test('with email confirmation on, only the link in the inbox opens the account', { timeout: 90000 }, () =>
+test('with email confirmation on, a new account needs the code from its email', { timeout: 120000 }, () =>
   run({ confirmEmail: true }, 3424, async ({ origin, browser, mail }) => {
     const page = await (await browser.newContext()).newPage();
     const signIn = async password => {
@@ -171,29 +171,48 @@ test('with email confirmation on, only the link in the inbox opens the account',
       await page.getByLabel('Password').fill(password);
       await page.getByRole('button', { name: 'Sign in', exact: true }).click();
     };
+    const enterCode = async (where, code) => {
+      await where.getByRole('textbox', { name: 'Code' }).fill(code);
+      await where.getByRole('button', { name: 'Confirm email' }).click();
+    };
     await page.goto(origin + '/auth/register');
     await page.getByRole('textbox', { name: 'Username' }).fill('riya_22');
     await page.getByRole('textbox', { name: 'Email' }).fill('riya@college.test');
     await page.getByLabel('Password').fill('a much longer 7 word passphrase!');
     await page.getByRole('button', { name: 'Create account' }).click();
-    await page.getByText(/Open the link we sent to your email/).waitFor();
+    await page.waitForURL(/\/auth\/verify\?notice=sent/);
+    await page.getByText(/We emailed you a code/).waitFor();
     assert.equal(mail.length, 1);
+    assert.equal(await page.getByRole('textbox', { name: 'Email' }).inputValue(), 'riya@college.test');
+
+    // Until the code is entered, signing in leads back to the code screen.
     await signIn('a much longer 7 word passphrase!');
-    await page.getByText(/Confirm your email first/).waitFor();
+    await page.waitForURL(/\/auth\/verify\?notice=unconfirmed/);
+    await page.getByText(/Confirm your email to finish/).waitFor();
     assert.equal(await page.getByRole('button', { name: 'Continue with Google' }).count(), 0);
 
-    // The link works on another device, and only once.
-    const link = origin + '/auth/confirm?type=email&token_hash=' + mail[0].token;
-    const phone = await (await browser.newContext()).newPage();
-    await phone.goto(link);
-    assert.equal(mail.length, 1); // Mail scanners that only open the page do not use it up.
-    await phone.getByRole('button', { name: 'Continue' }).click();
-    await phone.waitForURL(url => url.pathname === '/app');
-    await page.goto(link);
-    await page.getByRole('button', { name: 'Continue' }).click();
-    await page.getByText('This link is invalid or has expired. Request a new email.').waitFor();
-    await signIn('a much longer 7 word passphrase!');
+    await enterCode(page, mail[0].code === '000000' ? '111111' : '000000');
+    await page.getByText(/That code is wrong or has expired/).waitFor();
+    await enterCode(page, '12ab');
+    assert.ok(page.url().includes('/auth/verify')); // The browser refuses letters before anything is sent.
+
+    await page.getByRole('button', { name: 'Send a new code' }).click();
+    await page.waitForURL(/notice=sent/);
+    assert.equal(mail.length, 2);
+    const code = mail[1].code, token = mail[1].token;
+    await enterCode(page, code.slice(0, 3) + ' ' + code.slice(3));
     await page.waitForURL(url => url.pathname === '/app');
+
+    // A code works once. On another device the student types the address too.
+    const phone = await (await browser.newContext()).newPage();
+    await phone.goto(origin + '/auth/verify');
+    await phone.getByRole('link', { name: 'Send a new code' }).waitFor();
+    await phone.getByRole('textbox', { name: 'Email' }).fill('riya@college.test');
+    await enterCode(phone, code);
+    await phone.getByText(/That code is wrong or has expired/).waitFor();
+    await phone.goto(origin + '/auth/confirm?type=email&token_hash=' + token);
+    await phone.getByRole('button', { name: 'Continue' }).click();
+    await phone.getByText('This link is invalid or has expired. Request a new email.').waitFor();
 
     const locked = await (await browser.newContext()).newPage();
     await locked.goto(origin + '/auth/login');
@@ -202,7 +221,7 @@ test('with email confirmation on, only the link in the inbox opens the account',
     await locked.getByRole('textbox', { name: 'Email' }).fill('riya@college.test');
     await locked.getByRole('button', { name: 'Send reset link' }).click();
     await locked.getByText(/an email will arrive shortly/).waitFor();
-    await locked.goto(origin + '/auth/confirm?type=recovery&token_hash=' + mail[0].token);
+    await locked.goto(origin + '/auth/confirm?type=recovery&token_hash=' + mail.find(item => item.type === 'recovery').token);
     await locked.getByRole('button', { name: 'Continue' }).click();
     await locked.waitForURL(/\/auth\/reset/);
     await locked.getByLabel('Password', { exact: true }).fill('Fresh8start?');

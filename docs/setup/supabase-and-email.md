@@ -1,6 +1,6 @@
 # Turn the app on: Supabase and email confirmation
 
-Follow the parts in order. Each link opens the right Supabase page; if it asks, pick your project. Part A gets sign-up working for any email address. Part B adds email confirmation and Forgot password.
+Follow the parts in order. Each link opens the right Supabase page; if it asks, pick your project. Part A gets sign-up working for any email address. Part B makes every new account confirm its email with a one-time code, and adds Forgot password.
 
 ## Part A: Supabase
 
@@ -41,9 +41,11 @@ Save.
 
 **6. Try it.** Run `npm run build` and `npm start`, open the address in `APP_URL`, choose **Create an account**, and use an email address you have never used here. You should land on the Overview.
 
-## Part B: email confirmation
+## Part B: email confirmation with a code
 
-Supabase's built-in mailer only writes to your own team, at two emails an hour, so you need a sender. Pick one:
+**Just a few testers?** You can skip steps 1 to 3 and keep Supabase's built-in sender. It only delivers to members of your Supabase organization (invite each tester under [Team](https://supabase.com/dashboard/org/_/team)), sends at most 2 emails an hour for the whole project on every plan, and lets each person ask for a new code once a minute. Supabase says it is for testing, not production. Then do steps 5 to 7.
+
+Otherwise you need your own sender, because the built-in one has those limits. Pick one:
 
 | Sender | Needs | Good for |
 | --- | --- | --- |
@@ -72,9 +74,10 @@ Save. Supabase then allows 30 emails an hour; raise that under [Rate Limits](htt
 **5. Change two email templates.** Open [Email Templates](https://supabase.com/dashboard/project/_/auth/templates). Replace the body of **Confirm signup**:
 
 ```html
-<h2>Confirm your email</h2>
-<p>Choose the link below to finish creating your Student Tracker account.</p>
-<p><a href="{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=email">Confirm my email</a></p>
+<h2>Your Student Tracker code</h2>
+<p>Enter this code in the app to finish creating your account:</p>
+<p style="font-size:28px;letter-spacing:6px"><strong>{{ .Token }}</strong></p>
+<p>Or <a href="{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=email">confirm with this link</a> on this device.</p>
 <p>If you did not sign up, ignore this message.</p>
 ```
 
@@ -87,11 +90,11 @@ and of **Reset password**:
 <p>If you did not ask for this, ignore this message.</p>
 ```
 
-Save each one. The links must look exactly like this, or the app refuses them.
+Save each one. `{{ .Token }}` is the code; without it the email has no code to type. The links must look exactly like this, or the app refuses them. Under [Sign In / Providers](https://supabase.com/dashboard/project/_/auth/providers) > **Email**, **Email OTP expiration** sets how long a code lasts (3600 seconds is fine; it also applies to email links).
 
-**6. Switch it on in both places.** Set `TRACKER_EMAIL_LINKS=true` in `.env.local` (and on your host once deployed) and restart the app. Then turn **Confirm email** on under [Sign In / Providers](https://supabase.com/dashboard/project/_/auth/providers).
+**6. Switch it on.** Turn **Confirm email** on under [Sign In / Providers](https://supabase.com/dashboard/project/_/auth/providers) and save. That alone makes new accounts enter the code. For **Forgot password?** too, also set `TRACKER_EMAIL_LINKS=true` in `.env.local` (and on your host once deployed) and restart the app.
 
-**7. Test it.** Create an account with an email address outside your Supabase team. Check spam too. Open the link, choose **Continue**, and you should land on the Overview. Then sign out and try **Forgot password?**
+**7. Test it.** Create an account with an email address outside your Supabase team. The app moves to **Enter your code**. Type the code from the email (check spam) and choose **Confirm email**: you should land on the Overview. Try a wrong code once to see it refused, and **Send a new code** to see a fresh email arrive. Then sign out and try **Forgot password?**
 
 Accounts made before this step stay as they are; nobody has to confirm again.
 
@@ -102,4 +105,7 @@ Accounts made before this step stay as they are; nobody has to confirm again.
 | Sign-in services are temporarily unavailable | The project is paused, a key is wrong, updates 012 or 013 are missing, or Supabase could not send the email (check the app password). Supabase shows the reason under Authentication > Logs. |
 | New accounts are turned off | Part A step 4 |
 | This link is invalid or has expired | The link was already used, is too old, or the template was not changed |
+| That code is wrong or has expired | A typo, an older email's code after **Send a new code**, or the code is past its expiry |
+| The email has a link but no code | The Confirm signup template is missing `{{ .Token }}` |
+| A new account goes straight in | **Confirm email** is still off in Supabase |
 | No email arrives | Spam folder, the hourly limit, or custom SMTP not saved |
